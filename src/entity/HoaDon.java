@@ -2,6 +2,8 @@ package entity;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 public class HoaDon {
 	private String maHD;
@@ -13,12 +15,18 @@ public class HoaDon {
 	private boolean yeuCauGiaoLapDat;
 	private String ghiChuGiaoLapDat;
 	private String trangThai;
+	
+	// Các Object tham chiếu
 	private NhanVien nhanVien;
-	private KhachHang khahHang;
+	private KhachHang khachHang;
 	private KhuyenMai khuyenMai;
+	
+	// THÊM: Danh sách chi tiết hóa đơn (chứa các sản phẩm)
+	private List<ChiTietHoaDon> dsChiTiet;
 	
 	public HoaDon() {
 		super();
+		this.dsChiTiet = new ArrayList<>(); // Khởi tạo sẵn tránh lỗi NullPointerException
 	}
 
 	public HoaDon(String maHD, LocalDateTime ngayLap, BigDecimal tongTienHang, BigDecimal tienGiamGia,
@@ -34,6 +42,7 @@ public class HoaDon {
 		this.yeuCauGiaoLapDat = yeuCauGiaoLapDat;
 		this.ghiChuGiaoLapDat = ghiChuGiaoLapDat;
 		this.trangThai = trangThai;
+		this.dsChiTiet = new ArrayList<>();
 	}
 
 	public String getMaHD() {
@@ -106,5 +115,39 @@ public class HoaDon {
 
 	public void setTrangThai(String trangThai) {
 		this.trangThai = trangThai;
+	}
+
+	public NhanVien getNhanVien() {
+		return nhanVien;
+	}
+
+	public void setNhanVien(NhanVien nhanVien) {
+		this.nhanVien = nhanVien;
+	}
+
+	public KhachHang getKhachHang() {
+		return khachHang;
+	}
+
+	// Đã sửa lỗi chính tả tham số khahHang -> khachHang
+	public void setKhachHang(KhachHang khachHang) {
+		this.khachHang = khachHang;
+	}
+
+	public KhuyenMai getKhuyenMai() {
+		return khuyenMai;
+	}
+
+	public void setKhuyenMai(KhuyenMai khuyenMai) {
+		this.khuyenMai = khuyenMai;
+	}
+
+	// THÊM: Getter và Setter cho danh sách chi tiết
+	public List<ChiTietHoaDon> getDsChiTiet() {
+		return dsChiTiet;
+	}
+
+	public void setDsChiTiet(List<ChiTietHoaDon> dsChiTiet) {
+		this.dsChiTiet = dsChiTiet;
 	}
 }

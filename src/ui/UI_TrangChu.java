@@ -19,18 +19,27 @@ import java.awt.event.ActionListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
+import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.Icon;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPasswordField;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.MatteBorder;
+
+import connect.PhienDangNhap;
+import dao.CaLamViec_DAO;
+import dao.TaiKhoan_DAO;
+import entity.CaLamViec;
+import service.BaoCaoService;
 
 public class UI_TrangChu extends JFrame implements ActionListener {
     private Color bgMain = new Color(245, 247, 250);      
@@ -47,7 +56,12 @@ public class UI_TrangChu extends JFrame implements ActionListener {
     private JPanel pnlBreadcrumb;
     private JLabel lblPageTitle; 
     
+    private PNL_TrangChu pnlTrangChu;
     private PNL_KhachHang uiKhachHang;
+    private final CaLamViec_DAO caLamViecDAO = new CaLamViec_DAO();
+    private JLabel lblTrangThaiCa;
+    private JButton btnCaLamViec;
+    private String currentCardName = "TongQuan";
 
     class HiDPIIcon implements Icon {
         private Image image;
@@ -100,21 +114,13 @@ public class UI_TrangChu extends JFrame implements ActionListener {
             setForeground(textGray);
             setBackground(bgWhite);
             setFocusPainted(false);
+            setRolloverEnabled(false);
             setContentAreaFilled(false); 
             setBorderPainted(false);
             setCursor(new Cursor(Cursor.HAND_CURSOR));
             setHorizontalAlignment(SwingConstants.LEFT);
             setBorder(new EmptyBorder(10, 20, 10, 10));
-            setIconTextGap(15); 
-            
-            addMouseListener(new MouseAdapter() {
-                public void mouseEntered(MouseEvent e) { 
-                    if (!isActive) { setBackground(bgHover); setForeground(colorBlue); repaint(); }
-                }
-                public void mouseExited(MouseEvent e) { 
-                    if (!isActive) { setBackground(bgWhite); setForeground(textGray); repaint(); }
-                }
-            });
+            setIconTextGap(15);
         }
 
         @Override
@@ -176,7 +182,7 @@ public class UI_TrangChu extends JFrame implements ActionListener {
         lblCategory.setForeground(new Color(180, 180, 180));
         pnlMenuTop.add(lblCategory, BorderLayout.NORTH);
 
-        JPanel pnlMenu = new JPanel(new GridLayout(9, 1, 0, 2)); 
+        JPanel pnlMenu = new JPanel(new GridLayout(0, 1, 0, 2)); 
         pnlMenu.setBackground(bgWhite);
 
         btnTongQuan = new MenuButton("Tổng quan", "/icon/ic_tongquan.png");
@@ -193,15 +199,24 @@ public class UI_TrangChu extends JFrame implements ActionListener {
         btnTongQuan.setForeground(colorBlue);
         btnTongQuan.setBackground(bgHover);
 
+        // Phân quyền hiển thị Sidebar theo 3 vai trò (Quản lý & Bán hàng đều có Bán hàng)
         pnlMenu.add(btnTongQuan);
         pnlMenu.add(btnSanPham);
         pnlMenu.add(btnKhachHang);
-        pnlMenu.add(btnBanHang);
+        if (PhienDangNhap.isQuanLy() || PhienDangNhap.isBanHang()) {
+            pnlMenu.add(btnBanHang);
+        }
         pnlMenu.add(btnKhuyenMai);
-        pnlMenu.add(btnNhanVien);
+        if (PhienDangNhap.isQuanLy()) {
+            pnlMenu.add(btnNhanVien);
+        }
         pnlMenu.add(btnHoaDon);
-        pnlMenu.add(btnBaoHanh);
-        pnlMenu.add(btnBaoCao);
+        if (PhienDangNhap.isQuanLy() || PhienDangNhap.isCSKH()) {
+            pnlMenu.add(btnBaoHanh);
+        }
+        if (PhienDangNhap.isQuanLy() || PhienDangNhap.isBanHang()) {
+            pnlMenu.add(btnBaoCao);
+        }
         
         pnlMenuTop.add(pnlMenu, BorderLayout.CENTER);
         pnlMenuWrap.add(pnlMenuTop, BorderLayout.NORTH); 
@@ -248,7 +263,7 @@ public class UI_TrangChu extends JFrame implements ActionListener {
             } 
         } catch (Exception e) {}
         
-        JLabel lblAvatar = new JLabel("NA", SwingConstants.CENTER) {
+        JLabel lblAvatar = new JLabel(PhienDangNhap.getChuVietTat(), SwingConstants.CENTER) {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
@@ -267,18 +282,100 @@ public class UI_TrangChu extends JFrame implements ActionListener {
         
         JPanel pnlNameRole = new JPanel(new GridLayout(2, 1));
         pnlNameRole.setBackground(bgWhite);
-        JLabel lblName = new JLabel("Nguyễn Văn A");
+        JLabel lblName = new JLabel(PhienDangNhap.getHoTen());
         lblName.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        JLabel lblRole = new JLabel("Quản trị viên");
+        JLabel lblRole = new JLabel(PhienDangNhap.getChucVu() + " (" + PhienDangNhap.getMaNV() + ")");
         lblRole.setFont(new Font("Segoe UI", Font.PLAIN, 11));
         lblRole.setForeground(textGray);
         pnlNameRole.add(lblName);
         pnlNameRole.add(lblRole);
-        
+
+        JButton btnDoiMK = new JButton("Đổi mật khẩu");
+        btnDoiMK.setUI(new javax.swing.plaf.basic.BasicButtonUI());
+        btnDoiMK.setOpaque(true);
+        btnDoiMK.setRolloverEnabled(false);
+        btnDoiMK.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        btnDoiMK.setBackground(Color.WHITE);
+        btnDoiMK.setForeground(textDark);
+        btnDoiMK.setFocusPainted(false);
+        btnDoiMK.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnDoiMK.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(210, 214, 220)),
+                new EmptyBorder(5, 10, 5, 10)));
+        btnDoiMK.addActionListener(e -> moDialogDoiMatKhau());
+
+        JButton btnDangXuat = new JButton("Đăng xuất");
+        btnDangXuat.setUI(new javax.swing.plaf.basic.BasicButtonUI());
+        btnDangXuat.setOpaque(true);
+        btnDangXuat.setRolloverEnabled(false);
+        btnDangXuat.setFont(new Font("Segoe UI", Font.BOLD, 12));
+        btnDangXuat.setBackground(new Color(254, 226, 226));
+        btnDangXuat.setForeground(new Color(220, 38, 38));
+        btnDangXuat.setFocusPainted(false);
+        btnDangXuat.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnDangXuat.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(252, 165, 165)),
+                new EmptyBorder(5, 10, 5, 10)));
+        btnDangXuat.addActionListener(e -> {
+            if (PhienDangNhap.isQuanLy() || PhienDangNhap.isBanHang()) {
+                CaLamViec caDangMo = caLamViecDAO.layCaDangMo();
+                if (caDangMo != null) {
+                    int choice = JOptionPane.showConfirmDialog(this,
+                            "Hiện ca làm việc [" + caDangMo.getMaCa() + "] vẫn đang mở.\n"
+                                    + "Bạn có muốn kết ca trước khi đăng xuất không?",
+                            "Nhắc nhở kết ca", JOptionPane.YES_NO_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
+                    if (choice == JOptionPane.CANCEL_OPTION || choice == JOptionPane.CLOSED_OPTION) {
+                        return;
+                    }
+                    if (choice == JOptionPane.YES_OPTION) {
+                        boolean daDong = DialogCaLamViec.moDialogKetCa(this, caLamViecDAO, caDangMo);
+                        capNhatTrangThaiCa();
+                        if (!daDong) return;
+                    }
+                    PhienDangNhap.dangXuat();
+                    this.dispose();
+                    new UI_DangNhap().setVisible(true);
+                    return;
+                }
+            }
+            int confirm = JOptionPane.showConfirmDialog(this, "Bạn có chắc muốn đăng xuất khỏi hệ thống?",
+                    "Xác nhận đăng xuất", JOptionPane.YES_NO_OPTION);
+            if (confirm == JOptionPane.YES_OPTION) {
+                PhienDangNhap.dangXuat();
+                this.dispose();
+                new UI_DangNhap().setVisible(true);
+            }
+        });
+
+        if (PhienDangNhap.isQuanLy() || PhienDangNhap.isBanHang()) {
+            lblTrangThaiCa = new JLabel();
+            lblTrangThaiCa.setFont(new Font("Segoe UI", Font.BOLD, 11));
+            lblTrangThaiCa.setOpaque(true);
+            lblTrangThaiCa.setBorder(new EmptyBorder(5, 10, 5, 10));
+
+            btnCaLamViec = new JButton();
+            btnCaLamViec.setUI(new javax.swing.plaf.basic.BasicButtonUI());
+            btnCaLamViec.setFont(new Font("Segoe UI", Font.BOLD, 12));
+            btnCaLamViec.setFocusPainted(false);
+            btnCaLamViec.setRolloverEnabled(false);
+            btnCaLamViec.setOpaque(true);
+            btnCaLamViec.setCursor(new Cursor(Cursor.HAND_CURSOR));
+            btnCaLamViec.addActionListener(e -> xuLyNutCaLamViec());
+
+            capNhatTrangThaiCa();
+
+            pnlUserInfo.add(lblTrangThaiCa);
+            pnlUserInfo.add(btnCaLamViec);
+            pnlUserInfo.add(Box.createHorizontalStrut(6));
+        }
+
         pnlUserInfo.add(lblBell);
-        pnlUserInfo.add(Box.createHorizontalStrut(10));
+        pnlUserInfo.add(Box.createHorizontalStrut(8));
         pnlUserInfo.add(lblAvatar);
         pnlUserInfo.add(pnlNameRole);
+        pnlUserInfo.add(Box.createHorizontalStrut(10));
+        pnlUserInfo.add(btnDoiMK);
+        pnlUserInfo.add(btnDangXuat);
         pnlTopBar.add(pnlUserInfo, BorderLayout.EAST);
         pnlMainArea.add(pnlTopBar, BorderLayout.NORTH);
 
@@ -308,9 +405,10 @@ public class UI_TrangChu extends JFrame implements ActionListener {
             chuyenTrang(new String[][]{{"Khách hàng", "KhachHang", "Đăng ký khách hàng mới"}});
         };
         
-        PNL_ChiTietHoaDon chiTietHoaDon = new PNL_ChiTietHoaDon(veDanhSachHoaDon);
+//        PNL_ChiTietHoaDon chiTietHoaDon = new PNL_ChiTietHoaDon(veDanhSachHoaDon);
         
-        pnlCards.add(createTongQuanPanel(), "TongQuan"); 
+        pnlTrangChu = new PNL_TrangChu();
+        pnlCards.add(pnlTrangChu, "TongQuan"); 
 
         pnlCards.add(new PNL_SanPham(), "SanPham"); 
         pnlCards.add(uiKhachHang, "KhachHang");        
@@ -318,20 +416,23 @@ public class UI_TrangChu extends JFrame implements ActionListener {
         
         pnlCards.add(new PNL_KhuyenMai(), "KhuyenMai");
         pnlCards.add(new PNL_NhanVien(), "NhanVien");
-        pnlCards.add(new PNL_LapHoaDon(veDanhSachHoaDon), "LapHoaDon");
-        pnlCards.add(chiTietHoaDon, "ChiTietHoaDon");
-        pnlCards.add(new PNL_HoaDon(
-            () -> {
-                setActiveMenu(btnHoaDon);
-                chuyenTrang(new String[][]{{"Hóa đơn", "HoaDon", "Quản lý hóa đơn"}, {"Lập hóa đơn", "LapHoaDon", "Lập hóa đơn bán hàng"}});
-            },
-            hoaDon -> {
-                chiTietHoaDon.setHoaDon(hoaDon);
-                setActiveMenu(btnHoaDon);
-                chuyenTrang(new String[][]{{"Hóa đơn", "HoaDon", "Quản lý hóa đơn"}, {"Chi tiết hóa đơn", "ChiTietHoaDon", "Chi tiết hóa đơn"}});
-            }), "HoaDon");
+        pnlCards.add(new PNL_HoaDon(), "HoaDon");
+//        pnlCards.add(new PNL_LapHoaDon(veDanhSachHoaDon), "LapHoaDon");
+//        pnlCards.add(chiTietHoaDon, "ChiTietHoaDon");
+//        pnlCards.add(new PNL_HoaDon(
+//            () -> {
+//                setActiveMenu(btnHoaDon);
+//                chuyenTrang(new String[][]{{"Hóa đơn", "HoaDon", "Quản lý hóa đơn"}, {"Lập hóa đơn", "LapHoaDon", "Lập hóa đơn bán hàng"}});
+//            },
+//            hoaDon -> {
+//                chiTietHoaDon.setHoaDon(hoaDon);
+//                setActiveMenu(btnHoaDon);
+//                chuyenTrang(new String[][]{{"Hóa đơn", "HoaDon", "Quản lý hóa đơn"}, {"Chi tiết hóa đơn", "ChiTietHoaDon", "Chi tiết hóa đơn"}});
+//            }), "HoaDon");
         pnlCards.add(new PNL_BaoHanh(), "BaoHanh");
-        pnlCards.add(new PNL_BaoCao(), "BaoCao");
+        if (PhienDangNhap.isQuanLy() || PhienDangNhap.isBanHang()) {
+            pnlCards.add(new PNL_BaoCao(new BaoCaoService.Access(PhienDangNhap.getMaNV(), PhienDangNhap.isQuanLy())), "BaoCao");
+        }
         
         
         btnTongQuan.addActionListener(this);
@@ -348,6 +449,76 @@ public class UI_TrangChu extends JFrame implements ActionListener {
         add(pnlMainArea, BorderLayout.CENTER);
         
         chuyenTrang(new String[][]{{"Tổng quan", "TongQuan", "Tổng quan hệ thống"}});
+
+        // Nhắc mở ca ngay sau khi đăng nhập nếu chưa có ca đang mở (Quản lý / Bán hàng)
+        if (PhienDangNhap.isQuanLy() || PhienDangNhap.isBanHang()) {
+            SwingUtilities.invokeLater(() -> {
+                if (caLamViecDAO.layCaDangMo() == null) {
+                    int choice = JOptionPane.showConfirmDialog(this,
+                            "Hiện chưa có ca làm việc nào đang mở.\n"
+                                    + "Bạn cần mở ca và nhập tiền quỹ đầu ca để có thể bán hàng và thống kê ca hiện tại.\n\n"
+                                    + "Bạn có muốn mở ca ngay bây giờ không?",
+                            "Nhắc nhở mở ca làm việc",
+                            JOptionPane.YES_NO_OPTION,
+                            JOptionPane.INFORMATION_MESSAGE);
+                    if (choice == JOptionPane.YES_OPTION) {
+                        DialogCaLamViec.moDialogMoCa(this, caLamViecDAO);
+                        capNhatTrangThaiCa();
+                    }
+                }
+            });
+        }
+    }
+
+    private void capNhatTrangThaiCa() {
+        if (lblTrangThaiCa == null || btnCaLamViec == null) return;
+        CaLamViec ca = caLamViecDAO.layCaDangMo();
+        if (ca != null) {
+            lblTrangThaiCa.setText("● Ca: " + ca.getMaCa());
+            lblTrangThaiCa.setBackground(new Color(236, 253, 245));
+            lblTrangThaiCa.setForeground(new Color(22, 163, 74));
+            lblTrangThaiCa.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(167, 243, 208)),
+                    new EmptyBorder(4, 9, 4, 9)));
+
+            btnCaLamViec.setText("🔒 Kết ca");
+            btnCaLamViec.setBackground(new Color(254, 243, 199));
+            btnCaLamViec.setForeground(new Color(180, 83, 9));
+            btnCaLamViec.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(252, 211, 77)),
+                    new EmptyBorder(5, 10, 5, 10)));
+            btnCaLamViec.setToolTipText("Kiểm kê két tiền và đóng ca làm việc hiện tại");
+        } else {
+            lblTrangThaiCa.setText("● Chưa mở ca");
+            lblTrangThaiCa.setBackground(new Color(254, 242, 242));
+            lblTrangThaiCa.setForeground(new Color(220, 38, 38));
+            lblTrangThaiCa.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(254, 202, 202)),
+                    new EmptyBorder(4, 9, 4, 9)));
+
+            btnCaLamViec.setText("▶ Mở ca");
+            btnCaLamViec.setBackground(new Color(22, 163, 74));
+            btnCaLamViec.setForeground(Color.WHITE);
+            btnCaLamViec.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(22, 163, 74)),
+                    new EmptyBorder(5, 11, 5, 11)));
+            btnCaLamViec.setToolTipText("Mở ca làm việc mới và nhập số tiền quỹ đầu ca");
+        }
+    }
+
+    private void xuLyNutCaLamViec() {
+        CaLamViec ca = caLamViecDAO.layCaDangMo();
+        if (ca == null) {
+            DialogCaLamViec.moDialogMoCa(this, caLamViecDAO);
+            capNhatTrangThaiCa();
+        } else {
+            boolean daDong = DialogCaLamViec.moDialogKetCa(this, caLamViecDAO, ca);
+            capNhatTrangThaiCa();
+            if (daDong && "BanHang".equals(currentCardName)) {
+                setActiveMenu(btnTongQuan);
+                chuyenTrang(new String[][]{{"Tổng quan", "TongQuan", "Tổng quan hệ thống"}});
+            }
+        }
     }
 
     private JPanel createTongQuanPanel() {
@@ -416,7 +587,8 @@ public class UI_TrangChu extends JFrame implements ActionListener {
             }
         }
         
-        cardLayout.show(pnlCards, path[path.length - 1][1]);
+        currentCardName = path[path.length - 1][1];
+        cardLayout.show(pnlCards, currentCardName);
         pnlBreadcrumb.revalidate();
         pnlBreadcrumb.repaint();
         pnlCards.revalidate();
@@ -427,28 +599,95 @@ public class UI_TrangChu extends JFrame implements ActionListener {
     public void actionPerformed(ActionEvent e) {
         Object source = e.getSource();
         
-        // Gọi hàm reset đổi màu cho nút vừa bấm
-        setActiveMenu((MenuButton) source);
-
         if (source == btnTongQuan) {
+            setActiveMenu(btnTongQuan);
+            if (pnlTrangChu != null) pnlTrangChu.refreshData();
             chuyenTrang(new String[][]{{"Tổng quan", "TongQuan", "Tổng quan hệ thống"}});
         } else if (source == btnSanPham) {
-            chuyenTrang(new String[][]{{"Sản phẩm", "SanPham", "Tra cứu sản phẩm"}});
+            setActiveMenu(btnSanPham);
+            chuyenTrang(new String[][]{{"Sản phẩm", "SanPham", PhienDangNhap.isQuanLy() ? "Quản lý sản phẩm" : "Tra cứu sản phẩm"}});
         } else if (source == btnKhachHang) {
+            setActiveMenu(btnKhachHang);
             uiKhachHang.moDanhSach(); 
             chuyenTrang(new String[][]{{"Khách hàng", "KhachHang", "Quản lý khách hàng"}});
         } else if (source == btnBanHang) {
+            if (!PhienDangNhap.isQuanLy() && !PhienDangNhap.isBanHang()) {
+                JOptionPane.showMessageDialog(this, "Chỉ Quản lý và nhân viên Bán hàng mới có quyền truy cập chức năng này!", "Không có quyền", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            if (caLamViecDAO.layCaDangMo() == null) {
+                int choice = JOptionPane.showConfirmDialog(this,
+                        "Chưa có ca làm việc đang mở nên không thể bán hàng!\n"
+                                + "Bạn có muốn mở ca làm việc ngay bây giờ không?",
+                        "Yêu cầu mở ca", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+                if (choice == JOptionPane.YES_OPTION) {
+                    CaLamViec opened = DialogCaLamViec.moDialogMoCa(this, caLamViecDAO);
+                    capNhatTrangThaiCa();
+                    if (opened == null) return;
+                } else {
+                    return;
+                }
+            }
+            setActiveMenu(btnBanHang);
             chuyenTrang(new String[][]{{"Bán hàng", "BanHang", "Quản lý bán hàng tại quầy"}});
         } else if (source == btnKhuyenMai) {
+            setActiveMenu(btnKhuyenMai);
             chuyenTrang(new String[][]{{"Khuyến mãi", "KhuyenMai", "Chương trình khuyến mãi"}});
         } else if (source == btnNhanVien) {
+            if (!PhienDangNhap.isQuanLy()) {
+                JOptionPane.showMessageDialog(this, "Chỉ Quản lý mới có quyền quản lý nhân sự!", "Không có quyền", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            setActiveMenu(btnNhanVien);
             chuyenTrang(new String[][]{{"Nhân viên", "NhanVien", "Quản lý nhân sự"}});
         } else if (source == btnHoaDon) {
+            setActiveMenu(btnHoaDon);
             chuyenTrang(new String[][]{{"Hóa đơn", "HoaDon", "Quản lý hóa đơn"}});
         } else if (source == btnBaoHanh) {
+            if (!PhienDangNhap.isQuanLy() && !PhienDangNhap.isCSKH()) {
+                JOptionPane.showMessageDialog(this, "Bạn không có quyền truy cập chức năng Bảo hành!", "Không có quyền", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            setActiveMenu(btnBaoHanh);
             chuyenTrang(new String[][]{{"Bảo hành", "BaoHanh", "Tiếp nhận bảo hành & Sửa chữa"}});
         } else if (source == btnBaoCao) {
+            if (!PhienDangNhap.isQuanLy() && !PhienDangNhap.isBanHang()) {
+                JOptionPane.showMessageDialog(this, "Bạn không có quyền truy cập chức năng Báo cáo!", "Không có quyền", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            setActiveMenu(btnBaoCao);
             chuyenTrang(new String[][]{{"Báo cáo", "BaoCao", "Thống kê doanh thu & Báo cáo"}});
+        }
+    }
+
+    private void moDialogDoiMatKhau() {
+        JPasswordField txtCu = new JPasswordField();
+        JPasswordField txtMoi = new JPasswordField();
+        JPasswordField txtXacNhan = new JPasswordField();
+        JPanel p = new JPanel(new GridLayout(0, 1, 0, 6));
+        p.add(new JLabel("Mật khẩu hiện tại:"));
+        p.add(txtCu);
+        p.add(new JLabel("Mật khẩu mới (ít nhất 6 ký tự):"));
+        p.add(txtMoi);
+        p.add(new JLabel("Nhập lại mật khẩu mới:"));
+        p.add(txtXacNhan);
+
+        int res = JOptionPane.showConfirmDialog(this, p, "Đổi mật khẩu (" + PhienDangNhap.getMaNV() + ")",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (res != JOptionPane.OK_OPTION) return;
+
+        String cu = new String(txtCu.getPassword());
+        String moi = new String(txtMoi.getPassword());
+        String xn = new String(txtXacNhan.getPassword());
+        if (!moi.equals(xn)) {
+            JOptionPane.showMessageDialog(this, "Mật khẩu xác nhận không khớp!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        String loi = new TaiKhoan_DAO().doiMatKhau(PhienDangNhap.getMaNV(), cu, moi);
+        if (loi != null) {
+            JOptionPane.showMessageDialog(this, loi, "Lỗi", JOptionPane.ERROR_MESSAGE);
+        } else {
+            JOptionPane.showMessageDialog(this, "Đổi mật khẩu thành công!", "Thành công", JOptionPane.INFORMATION_MESSAGE);
         }
     }
 

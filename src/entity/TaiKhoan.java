@@ -8,6 +8,7 @@ public class TaiKhoan {
 	private String password;
 	private String trangThai;
 	private String quyen;
+	private NhanVien nhanVien;
 
 	public TaiKhoan() {
 	}
@@ -68,6 +69,14 @@ public class TaiKhoan {
 
 	public void setQuyen(String quyen) {
 		this.quyen = quyen;
+	}
+
+	public NhanVien getNhanVien() {
+		return nhanVien;
+	}
+
+	public void setNhanVien(NhanVien nhanVien) {
+		this.nhanVien = nhanVien;
 	}
 
 	@Override

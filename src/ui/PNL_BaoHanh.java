@@ -5,6 +5,8 @@ import java.awt.event.*;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.*;
@@ -19,8 +21,13 @@ import javax.swing.table.TableRowSorter;
 
 import com.toedter.calendar.JDateChooser;
 
+import connect.PhienDangNhap;
 import dao.PhieuBaoHanh_DAO;
+import entity.HoaDon;
+import entity.KhachHang;
+import entity.NhanVien;
 import entity.PhieuBaoHanh;
+import entity.SanPham;
 
 public class PNL_BaoHanh extends JPanel {
     private Color bgMain = new Color(245, 247, 250);
@@ -36,6 +43,7 @@ public class PNL_BaoHanh extends JPanel {
     private JTable table;
     private DefaultTableModel tableModel;
     private TableRowSorter<DefaultTableModel> rowSorter;
+    private final PhieuBaoHanh_DAO phieuBaoHanhDAO = new PhieuBaoHanh_DAO();
 
     private JTextField txtSearch;
     private JComboBox<String> cbStatus;
@@ -43,6 +51,7 @@ public class PNL_BaoHanh extends JPanel {
     private JDateChooser txtDate; 
     
     private final String SEARCH_PLACEHOLDER = " Tìm mã phiếu, mã đơn hàng, tên khách hàng...";
+    private String maNVHienTai = PhienDangNhap.getMaNV();
 
     class RoundedPanel extends JPanel {
         private int cornerRadius;
@@ -133,6 +142,7 @@ public class PNL_BaoHanh extends JPanel {
         pnlCardContainer.add(createLapPhieuPanel(), "LAP_PHIEU");
 
         add(pnlCardContainer, BorderLayout.CENTER);
+        loadData();
         cardLayout.show(pnlCardContainer, "DANH_SACH");
     }
 
@@ -169,14 +179,14 @@ public class PNL_BaoHanh extends JPanel {
         pnlFilterControls.setOpaque(false);
 
         cbStatus = new JComboBox<>(new String[]{
-            "Trạng thái: Tất cả", "Đang xử lý", "Đã hoàn thành", "Từ chối"
+            "Trạng thái: Tất cả", "Đang tiếp nhận", "Đang xử lý", "Đã hoàn thành", "Từ chối"
         });
         cbStatus.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         cbStatus.setBackground(Color.WHITE);
         cbStatus.setPreferredSize(new Dimension(145, 32));
 
         cbType = new JComboBox<>(new String[]{
-            "Loại: Tất cả", "Bảo hành phần cứng", "Bảo hành phần mềm"
+            "Loại: Tất cả", "Bảo hành chính hãng", "Sửa chữa dịch vụ"
         });
         cbType.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         cbType.setBackground(Color.WHITE);
@@ -277,27 +287,12 @@ public class PNL_BaoHanh extends JPanel {
         pnlTabs.add(lblTab1);
         pnlTableContainer.add(pnlTabs, BorderLayout.NORTH);
 
-        String[] columns = {"STT", "Mã phiếu", "Ngày tạo", "Khách hàng", "Sản phẩm", "Loại bảo hành", "Trạng thái", "Thao tác"};
-        String tagDangXuLy = "<html><span style='background-color:#ffedd5; color:#ea580c; padding:4px 10px; border-radius:10px; font-size:11px;'>● Đang xử lý</span></html>";
-        String tagHoanThanh = "<html><span style='background-color:#dcfce7; color:#16a34a; padding:4px 10px; border-radius:10px; font-size:11px;'>● Đã hoàn thành</span></html>";
-        String tagTuChoi = "<html><span style='background-color:#fee2e2; color:#dc2626; padding:4px 10px; border-radius:10px; font-size:11px;'>● Từ chối</span></html>";
-
-        Object[][] data = {
-            {"1", "BH00018", "27/10/2026", "Nguyễn Thị Lan", "Điện thoại XYZ", "Bảo hành phần cứng", tagDangXuLy, ""},
-            {"2", "BH00017", "26/10/2026", "Trần Văn Hùng", "Laptop ABC", "Bảo hành phần cứng", tagDangXuLy, ""},
-            {"3", "BH00016", "25/10/2026", "Lê Thị Mai", "Tai nghe TWS", "Bảo hành phần mềm", tagHoanThanh, ""},
-            {"4", "BH00015", "24/10/2026", "Phạm Văn Dũng", "Smartwatch GT", "Bảo hành phần cứng", tagHoanThanh, ""},
-            {"5", "BH00014", "23/10/2026", "Hoàng Thị Bích", "Điện thoại XYZ", "Bảo hành phần cứng", tagDangXuLy, ""},
-            {"6", "BH00013", "22/10/2026", "Nguyễn Minh Anh", "Laptop ABC", "Bảo hành phần mềm", tagHoanThanh, ""},
-            {"7", "BH00012", "21/10/2026", "Vũ Đức Long", "Tai nghe TWS", "Bảo hành phần mềm", tagTuChoi, ""},
-            {"8", "BH00011", "20/10/2026", "Đỗ Thị Hương", "Smartwatch GT", "Bảo hành phần cứng", tagHoanThanh, ""},
-            {"9", "BH00010", "19/10/2026", "Ngô Văn Phúc", "Điện thoại XYZ", "Bảo hành phần cứng", tagDangXuLy, ""},
-            {"10", "BH00009", "18/10/2026", "Lý Thị Quyên", "Laptop ABC", "Bảo hành phần cứng", tagHoanThanh, ""}
-        };
-
-        tableModel = new DefaultTableModel(data, columns) { 
+        String[] columns = {"STT", "Mã phiếu", "Mã HĐ", "Ngày tạo", "Khách hàng", "Sản phẩm", "Loại bảo hành", "Trạng thái", "Thao tác"};
+        tableModel = new DefaultTableModel(null, columns) {
             @Override
-            public boolean isCellEditable(int row, int column) { return column == 7; }
+            public boolean isCellEditable(int row, int column) {
+                return column == 8;
+            }
         };
 
         table = new JTable(tableModel);
@@ -316,22 +311,24 @@ public class PNL_BaoHanh extends JPanel {
         table.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
         table.getTableHeader().setPreferredSize(new Dimension(0, 36));
         table.getTableHeader().setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(230, 230, 230)));
+        table.getTableHeader().setReorderingAllowed(false);
 
         DefaultTableCellRenderer centerRenderer = new DefaultTableCellRenderer();
         centerRenderer.setHorizontalAlignment(JLabel.CENTER);
         table.getColumnModel().getColumn(0).setCellRenderer(centerRenderer);
 
         table.getColumnModel().getColumn(0).setPreferredWidth(40);   
-        table.getColumnModel().getColumn(1).setPreferredWidth(100);  
-        table.getColumnModel().getColumn(2).setPreferredWidth(100);  
-        table.getColumnModel().getColumn(3).setPreferredWidth(160);  
-        table.getColumnModel().getColumn(4).setPreferredWidth(160);  
-        table.getColumnModel().getColumn(5).setPreferredWidth(150);  
-        table.getColumnModel().getColumn(6).setPreferredWidth(130);  
-        table.getColumnModel().getColumn(7).setPreferredWidth(120);  
+        table.getColumnModel().getColumn(1).setPreferredWidth(85);
+        table.getColumnModel().getColumn(2).setPreferredWidth(110);
+        table.getColumnModel().getColumn(3).setPreferredWidth(95);  
+        table.getColumnModel().getColumn(4).setPreferredWidth(150);  
+        table.getColumnModel().getColumn(5).setPreferredWidth(170);  
+        table.getColumnModel().getColumn(6).setPreferredWidth(140);  
+        table.getColumnModel().getColumn(7).setPreferredWidth(125);  
+        table.getColumnModel().getColumn(8).setPreferredWidth(115);  
 
-        table.getColumnModel().getColumn(7).setCellRenderer(new ActionRenderer());
-        table.getColumnModel().getColumn(7).setCellEditor(new ActionEditor());
+        table.getColumnModel().getColumn(8).setCellRenderer(new ActionRenderer());
+        table.getColumnModel().getColumn(8).setCellEditor(new ActionEditor());
 
         JScrollPane scrollTable = new JScrollPane(table);
         scrollTable.setBorder(BorderFactory.createLineBorder(new Color(230, 232, 235)));
@@ -401,18 +398,41 @@ public class PNL_BaoHanh extends JPanel {
             textDark
         ));
 
-        // Các thông tin cố định load từ hóa đơn (Khóa không cho chỉnh sửa)
+        // Các thông tin cố định load từ hóa đơn
         JTextField txtTenKH = createReadOnlyTextField("");
         JTextField txtSDT = createReadOnlyTextField("");
         JTextField txtDiaChi = createReadOnlyTextField("");
-        JTextField txtSanPham = createReadOnlyTextField("");
+        JComboBox<String> cbChonSP = new JComboBox<>();
+        styleComboBox(cbChonSP);
+        cbChonSP.setEnabled(false);
         JTextField txtMaSP = createReadOnlyTextField("");
-        JTextField txtIMEI = createReadOnlyTextField("");
-        
-        // Loại bảo hành (Nhân viên được chọn)
-        JComboBox<String> cbLoaiBH = new JComboBox<>(new String[]{"Bảo hành phần cứng", "Bảo hành phần mềm"});
+        JTextField txtIMEI = new JTextField();
+        txtIMEI.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        txtIMEI.setEditable(false);
+        txtIMEI.setBackground(new Color(245, 247, 250));
+        txtIMEI.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 224, 230)),
+            new EmptyBorder(4, 8, 4, 8)
+        ));
+
+        // Loại bảo hành, Chi phí sửa chữa & Ngày hẹn trả
+        JComboBox<String> cbLoaiBH = new JComboBox<>(new String[]{"Bảo hành chính hãng", "Sửa chữa dịch vụ"});
         styleComboBox(cbLoaiBH);
         cbLoaiBH.setEnabled(false);
+
+        JTextField txtChiPhi = new JTextField("0");
+        txtChiPhi.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        txtChiPhi.setEditable(false);
+        txtChiPhi.setBackground(new Color(245, 247, 250));
+        txtChiPhi.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(220, 224, 230)),
+            new EmptyBorder(4, 8, 4, 8)
+        ));
+
+        JDateChooser dcNgayHenTra = new JDateChooser();
+        dcNgayHenTra.setDateFormatString("dd/MM/yyyy");
+        dcNgayHenTra.setFont(new Font("Segoe UI", Font.PLAIN, 12));
+        dcNgayHenTra.setEnabled(false);
 
         // Mô tả sự cố (Nhân viên được nhập)
         JTextArea txtMoTa = new JTextArea();
@@ -432,11 +452,12 @@ public class PNL_BaoHanh extends JPanel {
         pnlFormCard.add(Box.createVerticalStrut(10));
 
         pnlFormCard.add(createDetailSectionHeader("Thông tin sản phẩm & Bảo hành", "/icon/ic_sanpham.png"));
-        pnlFormCard.add(createFieldRow("Sản phẩm:", txtSanPham));
+        pnlFormCard.add(createFieldRow("Sản phẩm:", cbChonSP));
         pnlFormCard.add(createFieldRow("Mã SP:", txtMaSP));
-        pnlFormCard.add(createFieldRow("IMEI:", txtIMEI));
+        pnlFormCard.add(createFieldRow("Số Serial:", txtIMEI));
         pnlFormCard.add(createFieldRow("Loại BH:", cbLoaiBH));
-        // Đã bỏ dòng Trạng thái theo yêu cầu
+        pnlFormCard.add(createFieldRow("Chi phí (đ):", txtChiPhi));
+        pnlFormCard.add(createFieldRow("Ngày hẹn trả:", dcNgayHenTra));
         pnlFormCard.add(Box.createVerticalStrut(10));
 
         pnlFormCard.add(createDetailSectionHeader("Mô tả / Ghi chú", "/icon/ic_baohanh.png"));
@@ -466,6 +487,61 @@ public class PNL_BaoHanh extends JPanel {
 
         btnBack.addActionListener(e -> cardLayout.show(pnlCardContainer, "DANH_SACH"));
 
+        // Lưu danh sách sản phẩm thuộc hóa đơn vừa tra cứu và thông tin [maHD, maKH, maSKU] đang chọn
+        final List<String[]> dsSanPhamHD = new ArrayList<>();
+        final String[] thongTinHD = new String[3];
+
+        Runnable capNhatTrangThaiChiPhi = () -> {
+            boolean laDichVu = "Sửa chữa dịch vụ".equals(cbLoaiBH.getSelectedItem());
+            txtChiPhi.setEditable(laDichVu && cbLoaiBH.isEnabled());
+            txtChiPhi.setBackground(laDichVu && cbLoaiBH.isEnabled() ? Color.WHITE : new Color(245, 247, 250));
+            if (!laDichVu) txtChiPhi.setText("0");
+        };
+        cbLoaiBH.addActionListener(ev -> capNhatTrangThaiChiPhi.run());
+
+        Runnable apDungSanPhamDangChon = () -> {
+            int idx = cbChonSP.getSelectedIndex();
+            if (idx < 0 || idx >= dsSanPhamHD.size()) return;
+            String[] data = dsSanPhamHD.get(idx);
+            thongTinHD[0] = data[0]; // maHD
+            thongTinHD[1] = data[1]; // maKH
+            thongTinHD[2] = data[5]; // maSKU
+
+            txtTenKH.setText(data[2] != null ? data[2] : "Khách vãng lai");
+            txtSDT.setText(data[3] != null ? data[3] : "---");
+            txtDiaChi.setText(data[4] != null ? data[4] : "---");
+            txtMaSP.setText(data[5] != null ? data[5] : "");
+            txtIMEI.setText(data[9] != null && !data[9].isBlank() ? data[9] : "");
+            txtIMEI.setEditable(true);
+            txtIMEI.setBackground(Color.WHITE);
+
+            // Kiểm tra hạn bảo hành thật dựa trên ngayLap + thoiGianBaoHanh
+            int thangBH = 0;
+            try { thangBH = Integer.parseInt(data[8]); } catch (Exception ignored) {}
+            LocalDate ngayMua = null;
+            try { if (data[7] != null) ngayMua = LocalDate.parse(data[7]); } catch (Exception ignored) {}
+
+            DateTimeFormatter fmt = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+            if (ngayMua != null && thangBH > 0) {
+                LocalDate hanBH = ngayMua.plusMonths(thangBH);
+                if (LocalDate.now().isAfter(hanBH)) {
+                    lblCheckResult.setText("<html><span style='color:#dc2626;'>Sản phẩm đã hết hạn bảo hành (hết hạn ngày "
+                            + hanBH.format(fmt) + "). Đã chuyển sang Sửa chữa dịch vụ!</span></html>");
+                    cbLoaiBH.setSelectedItem("Sửa chữa dịch vụ");
+                } else {
+                    lblCheckResult.setText("<html><span style='color:#16a34a;'>Còn hạn bảo hành đến ngày "
+                            + hanBH.format(fmt) + " (" + thangBH + " tháng).</span></html>");
+                    cbLoaiBH.setSelectedItem("Bảo hành chính hãng");
+                }
+            } else {
+                lblCheckResult.setText("<html><span style='color:#d97706;'>Sản phẩm không có bảo hành chính hãng. Chuyển sang Sửa chữa dịch vụ.</span></html>");
+                cbLoaiBH.setSelectedItem("Sửa chữa dịch vụ");
+            }
+            capNhatTrangThaiChiPhi.run();
+        };
+
+        cbChonSP.addActionListener(ev -> apDungSanPhamDangChon.run());
+
         btnCheck.addActionListener(e -> {
             String key = txtInputKey.getText().trim();
             if (key.isEmpty()) {
@@ -473,54 +549,104 @@ public class PNL_BaoHanh extends JPanel {
                 return;
             }
 
-            if (key.toLowerCase().contains("het")) {
-                lblCheckResult.setText("<html><span style='color:#dc2626;'>Sản phẩm đã hết hạn bảo hành! Không thể lập phiếu.</span></html>");
+            List<String[]> found = phieuBaoHanhDAO.layDanhSachSanPhamLapPhieu(key);
+            dsSanPhamHD.clear();
+            cbChonSP.removeAllItems();
+
+            if (found.isEmpty()) {
+                lblCheckResult.setText("<html><span style='color:#dc2626;'>Không tìm thấy hóa đơn / Serial \"" + key + "\" trong CSDL!</span></html>");
+                txtTenKH.setText("");
+                txtSDT.setText("");
+                txtDiaChi.setText("");
+                txtMaSP.setText("");
+                txtIMEI.setText("");
+                txtIMEI.setEditable(false);
+                txtIMEI.setBackground(new Color(245, 247, 250));
+                thongTinHD[0] = thongTinHD[1] = thongTinHD[2] = null;
+
+                cbChonSP.setEnabled(false);
                 cbLoaiBH.setEnabled(false);
+                txtChiPhi.setEditable(false);
+                txtChiPhi.setText("0");
+                dcNgayHenTra.setEnabled(false);
                 txtMoTa.setEditable(false);
                 txtMoTa.setBackground(new Color(245, 247, 250));
                 btnCreateTicket.setEnabled(false);
             } else {
-                lblCheckResult.setText("<html><span style='color:#16a34a;'>Sản phẩm còn hạn bảo hành. Đã load thông tin từ hóa đơn!</span></html>");
-                
-                // Load dữ liệu hóa đơn lên các ô read-only
-                txtTenKH.setText("Nguyễn Văn A");
-                txtSDT.setText("0912345678");
-                txtDiaChi.setText("123 Nguyễn Văn Cừ, Q.5, TP.HCM");
-                txtSanPham.setText("Điện thoại Smartphone XYZ");
-                txtMaSP.setText("SP0012");
-                txtIMEI.setText("356789012345678");
-
-                // Mở khóa phần nhân viên chọn loại BH và nhập mô tả
+                dsSanPhamHD.addAll(found);
+                for (String[] item : dsSanPhamHD) {
+                    cbChonSP.addItem("[" + item[5] + "] " + item[6]);
+                }
+                cbChonSP.setEnabled(dsSanPhamHD.size() > 1);
                 cbLoaiBH.setEnabled(true);
+                dcNgayHenTra.setEnabled(true);
+                dcNgayHenTra.setDate(java.sql.Date.valueOf(LocalDate.now().plusDays(5)));
                 txtMoTa.setEditable(true);
                 txtMoTa.setBackground(Color.WHITE);
-                txtMoTa.setText(""); 
-
+                txtMoTa.setText("");
                 btnCreateTicket.setEnabled(true);
+
+                cbChonSP.setSelectedIndex(0);
+                apDungSanPhamDangChon.run();
             }
         });
 
         btnCreateTicket.addActionListener(e -> {
+            if (thongTinHD[2] == null) {
+                JOptionPane.showMessageDialog(pnlLapPhieu, "Vui lòng kiểm tra hóa đơn hợp lệ trước khi tạo phiếu!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
             if (txtMoTa.getText().trim().isEmpty()) {
                 JOptionPane.showMessageDialog(pnlLapPhieu, "Vui lòng nhập mô tả sự cố bảo hành!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
                 return;
             }
 
-            PhieuBaoHanh_DAO dao = new PhieuBaoHanh_DAO();
-            
+            double chiPhi = 0;
+            String chiPhiStr = txtChiPhi.getText().trim().replace(".", "").replace(",", "");
+            if (!chiPhiStr.isEmpty()) {
+                try {
+                    chiPhi = Double.parseDouble(chiPhiStr);
+                    if (chiPhi < 0) throw new NumberFormatException();
+                } catch (NumberFormatException ex) {
+                    JOptionPane.showMessageDialog(pnlLapPhieu, "Chi phí sửa chữa phải là số không âm hợp lệ!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+                    txtChiPhi.requestFocus();
+                    return;
+                }
+            }
+
             PhieuBaoHanh phieu = new PhieuBaoHanh();
-            phieu.setMaPhieu(dao.phatSinhMaPhieuMoi()); // Tự sinh mã phiếu tự động
-            phieu.setSoSerial("356789012345678");       // Lấy từ thông tin serial đã check ở bước 1
+            phieu.setMaPhieu(phieuBaoHanhDAO.phatSinhMaPhieuMoi());
+            phieu.setSoSerial(txtIMEI.getText().trim());
             phieu.setLoaiBaoHanh(cbLoaiBH.getSelectedItem().toString());
             phieu.setNgayTiepNhan(new java.util.Date());
+            phieu.setNgayHenTra(dcNgayHenTra.getDate());
+            phieu.setChiPhiSuaChua(chiPhi);
             phieu.setGhiChu(txtMoTa.getText().trim());
-            phieu.setTrangThai("Đang xử lý");
-            
-            boolean thanhCong = dao.themPhieuBaoHanh(phieu);
+            phieu.setTrangThai("Đang tiếp nhận");
+
+            SanPham sp = new SanPham();
+            sp.setMaSKU(thongTinHD[2]);
+            phieu.setSanPham(sp);
+
+            if (thongTinHD[1] != null) {
+                KhachHang kh = new KhachHang();
+                kh.setMaKH(thongTinHD[1]);
+                phieu.setKhachHang(kh);
+            }
+
+            HoaDon hd = new HoaDon();
+            hd.setMaHD(thongTinHD[0]);
+            phieu.setHoaDon(hd);
+
+            NhanVien nv = new NhanVien();
+            nv.setMaNV(maNVHienTai);
+            phieu.setNhanVien(nv);
+
+            boolean thanhCong = phieuBaoHanhDAO.themPhieuBaoHanh(phieu);
             if (thanhCong) {
-                JOptionPane.showMessageDialog(pnlLapPhieu, "Lập phiếu bảo hành thành công!", "Thông báo", JOptionPane.INFORMATION_MESSAGE);
-                cardLayout.show(pnlCardContainer, "DANH_SACH"); 
-                // Gọi lại hàm load dữ liệu lên bảng nếu cần thiết
+                JOptionPane.showMessageDialog(pnlLapPhieu, "Lập phiếu bảo hành thành công (" + phieu.getMaPhieu() + ")!", "Thông báo", JOptionPane.INFORMATION_MESSAGE);
+                loadData();
+                cardLayout.show(pnlCardContainer, "DANH_SACH");
             } else {
                 JOptionPane.showMessageDialog(pnlLapPhieu, "Lưu phiếu thất bại vào CSDL!", "Lỗi", JOptionPane.ERROR_MESSAGE);
             }
@@ -531,6 +657,57 @@ public class PNL_BaoHanh extends JPanel {
         pnlLapPhieu.add(pnlBottom, BorderLayout.SOUTH);
 
         return pnlLapPhieu;
+    }
+
+    /** Tải danh sách phiếu bảo hành trực tiếp từ SQL Server. */
+    private void loadData() {
+        if (tableModel == null) return;
+
+        tableModel.setRowCount(0);
+        try {
+            List<PhieuBaoHanh> ds = phieuBaoHanhDAO.getAll();
+            SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy");
+            int stt = 1;
+
+            for (PhieuBaoHanh p : ds) {
+                String maHD = p.getHoaDon() != null && p.getHoaDon().getMaHD() != null
+                        ? p.getHoaDon().getMaHD() : "";
+                String khHienThi = p.getKhachHang() != null && p.getKhachHang().getTenKH() != null && !p.getKhachHang().getTenKH().isBlank()
+                        ? p.getKhachHang().getTenKH()
+                        : (p.getKhachHang() != null && p.getKhachHang().getMaKH() != null ? p.getKhachHang().getMaKH() : "Khách lẻ");
+                String spHienThi = p.getSanPham() != null && p.getSanPham().getTenSP() != null && !p.getSanPham().getTenSP().isBlank()
+                        ? p.getSanPham().getTenSP()
+                        : (p.getSanPham() != null && p.getSanPham().getMaSKU() != null ? p.getSanPham().getMaSKU() : "");
+                String ngayTiepNhan = p.getNgayTiepNhan() != null
+                        ? sdf.format(p.getNgayTiepNhan()) : "";
+                String trangThai = p.getTrangThai() == null ? "" : p.getTrangThai().trim();
+                String trangThaiHienThi = trangThai;
+
+                if (trangThai.equalsIgnoreCase("Đang xử lý") || trangThai.equalsIgnoreCase("Đang tiếp nhận")) {
+                    trangThaiHienThi = "<html><span style='background-color:#ffedd5;color:#ea580c;padding:4px 10px;'>● "
+                            + trangThai + "</span></html>";
+                } else if (trangThai.equalsIgnoreCase("Hoàn thành") || trangThai.equalsIgnoreCase("Đã hoàn thành")) {
+                    trangThaiHienThi = "<html><span style='background-color:#dcfce7;color:#16a34a;padding:4px 10px;'>● "
+                            + trangThai + "</span></html>";
+                } else if (trangThai.equalsIgnoreCase("Từ chối")) {
+                    trangThaiHienThi = "<html><span style='background-color:#fee2e2;color:#dc2626;padding:4px 10px;'>● "
+                            + trangThai + "</span></html>";
+                }
+
+                tableModel.addRow(new Object[]{stt++, p.getMaPhieu(), maHD, ngayTiepNhan,
+                        khHienThi, spHienThi, p.getLoaiBaoHanh(), trangThaiHienThi, ""});
+            }
+
+            if (rowSorter != null) {
+                rowSorter.setRowFilter(null);
+                applyFilters();
+            }
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            JOptionPane.showMessageDialog(this,
+                    "Không thể tải danh sách phiếu bảo hành từ SQL Server.\n" + ex.getMessage(),
+                    "Lỗi tải dữ liệu", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void applyFilters() {
@@ -544,9 +721,10 @@ public class PNL_BaoHanh extends JPanel {
             filters.add(new RowFilter<Object, Object>() {
                 @Override
                 public boolean include(Entry<?, ?> entry) {
-                    return entry.getStringValue(1).toLowerCase().contains(lowerSearchText) || 
-                           entry.getStringValue(3).toLowerCase().contains(lowerSearchText) || 
-                           entry.getStringValue(4).toLowerCase().contains(lowerSearchText);   
+                    return entry.getStringValue(1).toLowerCase().contains(lowerSearchText) ||
+                           entry.getStringValue(2).toLowerCase().contains(lowerSearchText) ||
+                           entry.getStringValue(4).toLowerCase().contains(lowerSearchText) ||
+                           entry.getStringValue(5).toLowerCase().contains(lowerSearchText);
                 }
             });
         }
@@ -556,7 +734,7 @@ public class PNL_BaoHanh extends JPanel {
             filters.add(new RowFilter<Object, Object>() {
                 @Override
                 public boolean include(Entry<?, ?> entry) {
-                    return entry.getStringValue(6).toLowerCase().contains(status);
+                    return entry.getStringValue(7).toLowerCase().contains(status);
                 }
             });
         }
@@ -566,7 +744,7 @@ public class PNL_BaoHanh extends JPanel {
             filters.add(new RowFilter<Object, Object>() {
                 @Override
                 public boolean include(Entry<?, ?> entry) {
-                    return entry.getStringValue(5).toLowerCase().contains(type);
+                    return entry.getStringValue(6).toLowerCase().contains(type);
                 }
             });
         }
@@ -577,7 +755,7 @@ public class PNL_BaoHanh extends JPanel {
             filters.add(new RowFilter<Object, Object>() {
                 @Override
                 public boolean include(Entry<?, ?> entry) {
-                    return entry.getStringValue(2).contains(dateStr); 
+                    return entry.getStringValue(3).contains(dateStr); 
                 }
             });
         }
@@ -591,45 +769,45 @@ public class PNL_BaoHanh extends JPanel {
 
     private void hienThiChiTiet(int row, boolean startInEditMode) {
         int modelRow = table.convertRowIndexToModel(row);
-
         String maPhieu = tableModel.getValueAt(modelRow, 1).toString();
-        String khachHang = tableModel.getValueAt(modelRow, 3).toString();
-        String sanPham = tableModel.getValueAt(modelRow, 4).toString();
-        String loaiBH = tableModel.getValueAt(modelRow, 5).toString();
-        
-        String trangThaiHtml = tableModel.getValueAt(modelRow, 6).toString(); 
-        String trangThaiText = "Đang xử lý";
-        if(trangThaiHtml.contains("Đã hoàn thành")) trangThaiText = "Đã hoàn thành";
-        else if(trangThaiHtml.contains("Từ chối")) trangThaiText = "Từ chối";
 
-        JTextField txtTenKH = createTextField(khachHang);
-        JTextField txtSDT = createTextField("0912345678");
-        JTextField txtDiaChi = createTextField("123 Nguyễn Văn Cừ, Long Biên, HN");
-        JTextField txtSanPham = createTextField(sanPham);
-        JTextField txtMaSP = createTextField("SP0012");
-        JTextField txtIMEI = createTextField("356789012345678");
-        
-        JComboBox<String> cbLoaiBH = new JComboBox<>(new String[]{"Bảo hành phần cứng", "Bảo hành phần mềm"});
-        cbLoaiBH.setSelectedItem(loaiBH);
+        // Lấy dữ liệu thật từ SQL Server theo maPhieu
+        String[] ct = phieuBaoHanhDAO.layChiTietPhieu(maPhieu);
+        if (ct == null) {
+            JOptionPane.showMessageDialog(this, "Không tìm thấy chi tiết phiếu " + maPhieu, "Lỗi", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        // Thông tin KH và SP chỉ xem (khóa không cho sửa bừa làm lệch hóa đơn)
+        JTextField txtTenKH = createReadOnlyTextField(ct[1] != null ? ct[1] : "Khách vãng lai");
+        JTextField txtSDT = createReadOnlyTextField(ct[2] != null ? ct[2] : "---");
+        JTextField txtDiaChi = createReadOnlyTextField(ct[3] != null ? ct[3] : "---");
+        JTextField txtSanPham = createReadOnlyTextField(ct[4] != null ? ct[4] : "");
+        JTextField txtMaSP = createReadOnlyTextField(ct[5] != null ? ct[5] : "");
+        JTextField txtIMEI = createReadOnlyTextField(ct[6] != null ? ct[6] : "");
+
+        // Các trường được phép cập nhật: Loại BH, Trạng thái, Ghi chú
+        JComboBox<String> cbLoaiBH = new JComboBox<>(new String[]{"Bảo hành chính hãng", "Sửa chữa dịch vụ"});
+        cbLoaiBH.setSelectedItem(ct[7]);
         styleComboBox(cbLoaiBH);
 
-        JComboBox<String> cbTrangThai = new JComboBox<>(new String[]{"Đang xử lý", "Đã hoàn thành", "Từ chối"});
-        cbTrangThai.setSelectedItem(trangThaiText);
+        JComboBox<String> cbTrangThai = new JComboBox<>(new String[]{"Đang tiếp nhận", "Đang xử lý", "Đã hoàn thành", "Từ chối"});
+        cbTrangThai.setSelectedItem(ct[8]);
         styleComboBox(cbTrangThai);
 
-        JTextArea txtGhiChu = new JTextArea("Máy không lên nguồn, cần gửi hãng kiểm tra.");
+        JTextArea txtGhiChu = new JTextArea(ct[9] != null ? ct[9] : "");
         txtGhiChu.setLineWrap(true);
         txtGhiChu.setWrapStyleWord(true);
         txtGhiChu.setFont(new Font("Segoe UI", Font.PLAIN, 12));
         txtGhiChu.setBorder(BorderFactory.createLineBorder(new Color(220, 224, 230)));
 
-        JComponent[] editables = {txtTenKH, txtSDT, txtDiaChi, txtSanPham, txtMaSP, txtIMEI, cbLoaiBH, cbTrangThai, txtGhiChu};
+        JComponent[] editables = {cbLoaiBH, cbTrangThai, txtGhiChu};
 
         JDialog dialog = new JDialog((Frame) SwingUtilities.getWindowAncestor(this), "Phiếu Bảo Hành: " + maPhieu, true);
-        dialog.setSize(450, 650);
+        dialog.setSize(460, 620);
         dialog.setLocationRelativeTo(this);
         dialog.setLayout(new BorderLayout());
-        
+
         JPanel pnlWrap = new JPanel(new BorderLayout());
         pnlWrap.setBackground(Color.WHITE);
         pnlWrap.setBorder(new EmptyBorder(15, 20, 15, 20));
@@ -642,23 +820,19 @@ public class PNL_BaoHanh extends JPanel {
         pnlContent.add(createFieldRow("Tên KH:", txtTenKH));
         pnlContent.add(createFieldRow("SĐT:", txtSDT));
         pnlContent.add(createFieldRow("Địa chỉ:", txtDiaChi));
-        pnlContent.add(Box.createVerticalStrut(15));
+        pnlContent.add(Box.createVerticalStrut(12));
 
         pnlContent.add(createDetailSectionHeader("Thông tin sản phẩm & Bảo hành", "/icon/ic_sanpham.png"));
         pnlContent.add(createFieldRow("Sản phẩm:", txtSanPham));
         pnlContent.add(createFieldRow("Mã SP:", txtMaSP));
-        pnlContent.add(createFieldRow("IMEI:", txtIMEI));
+        pnlContent.add(createFieldRow("Serial:", txtIMEI));
         pnlContent.add(createFieldRow("Loại BH:", cbLoaiBH));
         pnlContent.add(createFieldRow("Trạng thái:", cbTrangThai));
-        pnlContent.add(Box.createVerticalStrut(15));
+        pnlContent.add(Box.createVerticalStrut(12));
 
         pnlContent.add(createDetailSectionHeader("Mô tả / Ghi chú", "/icon/ic_baohanh.png"));
-        JPanel pnlNote = new JPanel(new BorderLayout());
-        pnlNote.setBackground(Color.WHITE);
-        pnlNote.setBorder(new EmptyBorder(5, 5, 5, 5));
         JScrollPane scrollNote = new JScrollPane(txtGhiChu);
-        scrollNote.setPreferredSize(new Dimension(0, 60));
-        pnlNote.add(scrollNote, BorderLayout.CENTER);
+        scrollNote.setPreferredSize(new Dimension(0, 75));
         pnlContent.add(scrollNote);
 
         pnlWrap.add(pnlContent, BorderLayout.CENTER);
@@ -674,10 +848,10 @@ public class PNL_BaoHanh extends JPanel {
 
         Runnable updateBottomPanel = () -> {
             pnlBottom.removeAll();
-            if (txtTenKH.isEditable()) { 
+            if (txtGhiChu.isEditable()) {
                 pnlBottom.add(btnCancel);
                 pnlBottom.add(btnSave);
-            } else {                     
+            } else {
                 pnlBottom.add(btnClose);
                 pnlBottom.add(btnEdit);
             }
@@ -689,26 +863,28 @@ public class PNL_BaoHanh extends JPanel {
         updateBottomPanel.run();
 
         btnClose.addActionListener(e -> dialog.dispose());
-        
-        btnEdit.addActionListener(e -> {
-            toggleEditMode(editables, true);
-            updateBottomPanel.run();
-        });
-
-        btnCancel.addActionListener(e -> {
-            toggleEditMode(editables, false);
-            updateBottomPanel.run();
-        });
+        btnEdit.addActionListener(e -> { toggleEditMode(editables, true); updateBottomPanel.run(); });
+        btnCancel.addActionListener(e -> { toggleEditMode(editables, false); updateBottomPanel.run(); });
 
         btnSave.addActionListener(e -> {
-            JOptionPane.showMessageDialog(dialog, "Cập nhật thành công!");
-            toggleEditMode(editables, false);
-            updateBottomPanel.run();
+            boolean ok = phieuBaoHanhDAO.capNhatThongTinPhieu(
+                maPhieu,
+                cbLoaiBH.getSelectedItem().toString(),
+                cbTrangThai.getSelectedItem().toString(),
+                txtGhiChu.getText().trim()
+            );
+            if (ok) {
+                JOptionPane.showMessageDialog(dialog, "Cập nhật phiếu " + maPhieu + " thành công!");
+                loadData(); // Tải lại bảng danh sách ngay
+                dialog.dispose();
+            } else {
+                JOptionPane.showMessageDialog(dialog, "Cập nhật thất bại!", "Lỗi", JOptionPane.ERROR_MESSAGE);
+            }
         });
 
         pnlWrap.add(pnlBottom, BorderLayout.SOUTH);
         dialog.add(pnlWrap);
-        dialog.setVisible(true); 
+        dialog.setVisible(true);
     }
 
     private JButton createFlatButton(String text, Color bg, Color fg, Color border) {

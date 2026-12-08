@@ -1,88 +1,146 @@
 package dao;
 
+import connect.ConnectDB;
 import entity.DanhMuc;
-import entity.SanPham;
+
+import java.sql.*;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Map;
 
-/** Thao tác danh mục trên ArrayList; chưa có câu lệnh SQL hay kết nối JDBC. */
 public class DanhMucDAO {
-    private final DuLieuTam duLieu;
 
-    public DanhMucDAO() { this(DuLieuTam.getMacDinh()); }
-    public DanhMucDAO(DuLieuTam duLieu) { this.duLieu = duLieu; }
-
-    public ArrayList<DanhMuc> layTatCa() {
-        ArrayList<DanhMuc> ketQua = new ArrayList<>();
-        for (DanhMuc dm : duLieu.getDanhMuc()) ketQua.add(new DanhMuc(dm));
-        Collections.sort(ketQua, new Comparator<DanhMuc>() {
-            @Override public int compare(DanhMuc a, DanhMuc b) {
-                return SanPhamDAO.chuanHoaTimKiem(a.getTen()).compareTo(SanPhamDAO.chuanHoaTimKiem(b.getTen()));
-            }
-        });
-        return ketQua;
+    public DanhMucDAO() {
     }
 
-    public DanhMuc timTheoMa(String id) {
-        for (DanhMuc dm : duLieu.getDanhMuc()) {
-            if (dm.getId().equals(id)) return new DanhMuc(dm);
+    public ArrayList<DanhMuc> layTatCa() {
+        ArrayList<DanhMuc> list = new ArrayList<>();
+        String sql = "SELECT maDanhMuc, tenDanhMuc, moTa FROM DanhMuc ORDER BY maDanhMuc";
+
+        try (Connection conn = ConnectDB.openConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            while (rs.next()) {
+                DanhMuc dm = new DanhMuc();
+                dm.setMaDanhMuc(rs.getString("maDanhMuc"));
+                dm.setTenDanhMuc(rs.getString("tenDanhMuc"));
+                dm.setMoTa(rs.getString("moTa"));
+                list.add(dm);
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Lỗi tải danh mục: " + e.getMessage(), e);
+        }
+        return list;
+    }
+
+    public Map<String, Integer> demTheoDanhMuc() {
+        Map<String, Integer> counts = new HashMap<>();
+        String sql = "SELECT maDanhMuc, COUNT(*) AS soLuong FROM SanPham GROUP BY maDanhMuc";
+
+        try (Connection conn = ConnectDB.openConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            while (rs.next()) {
+                counts.put(rs.getString("maDanhMuc"), rs.getInt("soLuong"));
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Lỗi đếm sản phẩm theo danh mục: " + e.getMessage(), e);
+        }
+        return counts;
+    }
+
+    public DanhMuc getByMa(String maDanhMuc) {
+        String sql = "SELECT maDanhMuc, tenDanhMuc, moTa FROM DanhMuc WHERE maDanhMuc = ?";
+        try (Connection conn = ConnectDB.openConnection();
+             PreparedStatement pst = conn.prepareStatement(sql)) {
+            pst.setString(1, maDanhMuc);
+            try (ResultSet rs = pst.executeQuery()) {
+                if (rs.next()) {
+                    return new DanhMuc(
+                            rs.getString("maDanhMuc"),
+                            rs.getString("tenDanhMuc"),
+                            rs.getString("moTa")
+                    );
+                }
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Lỗi tìm danh mục: " + e.getMessage(), e);
         }
         return null;
     }
 
-    public String layTen(String id) {
-        DanhMuc dm = timTheoMa(id);
-        return dm == null ? "" : dm.getTen();
-    }
-
-    public int demSanPham(String id) {
-        int soLuong = 0;
-        for (SanPham sp : duLieu.getSanPham()) {
-            if (sp.getDanhMucId().equals(id)) soLuong++;
-        }
-        return soLuong;
-    }
-
-    private DanhMuc kiemTra(DanhMuc danhMuc) {
-        if (danhMuc == null) throw new IllegalArgumentException("Chưa nhập danh mục.");
-        String ten = danhMuc.getTen() == null ? "" : danhMuc.getTen().trim().replaceAll("\\s+", " ");
-        String moTa = danhMuc.getMoTa() == null ? "" : danhMuc.getMoTa().trim();
-        if (ten.length() < 2 || ten.length() > 80) throw new IllegalArgumentException("Tên danh mục phải có từ 2 đến 80 ký tự.");
-        if (moTa.length() > 1000) throw new IllegalArgumentException("Mô tả danh mục không vượt quá 1.000 ký tự.");
-        for (DanhMuc dm : duLieu.getDanhMuc()) {
-            if (!dm.getId().equals(danhMuc.getId()) && SanPhamDAO.chuanHoaTimKiem(dm.getTen()).equals(SanPhamDAO.chuanHoaTimKiem(ten))) {
-                throw new IllegalArgumentException("Tên danh mục đã tồn tại.");
+    public String phatSinhMaMoi() {
+        // Ưu tiên dùng Sequence trong SQL Server
+        try (Connection conn = ConnectDB.openConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT NEXT VALUE FOR dbo.SeqMaDanhMuc")) {
+            if (rs.next()) {
+                return String.format("DM%02d", rs.getLong(1));
             }
+        } catch (SQLException ignored) {
+            // Dự phòng nếu DB chưa tạo dbo.SeqMaDanhMuc: lấy mã lớn nhất + 1
         }
-        return new DanhMuc(danhMuc.getId(), ten, moTa);
-    }
 
-    public DanhMuc them(DanhMuc danhMuc) {
-        if (danhMuc == null) throw new IllegalArgumentException("Chưa nhập danh mục.");
-        DanhMuc moi = kiemTra(new DanhMuc(null, danhMuc.getTen(), danhMuc.getMoTa()));
-        moi.setId(duLieu.taoMaDanhMuc());
-        duLieu.getDanhMuc().add(moi);
-        return new DanhMuc(moi);
-    }
-
-    public DanhMuc capNhat(DanhMuc danhMuc) {
-        if (danhMuc == null || timTheoMa(danhMuc.getId()) == null) throw new IllegalArgumentException("Danh mục không còn tồn tại.");
-        DanhMuc moi = kiemTra(danhMuc);
-        for (int i = 0; i < duLieu.getDanhMuc().size(); i++) {
-            if (duLieu.getDanhMuc().get(i).getId().equals(moi.getId())) {
-                duLieu.getDanhMuc().set(i, moi);
-                return new DanhMuc(moi);
+        String fallbackSql = "SELECT MAX(CAST(SUBSTRING(maDanhMuc, 3, 20) AS INT)) FROM DanhMuc WHERE maDanhMuc LIKE 'DM[0-9]%'";
+        try (Connection conn = ConnectDB.openConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(fallbackSql)) {
+            int next = 1;
+            if (rs.next()) {
+                next = rs.getInt(1) + 1;
             }
+            return String.format("DM%02d", next);
+        } catch (SQLException e) {
+            throw new RuntimeException("Không thể phát sinh mã danh mục mới: " + e.getMessage(), e);
         }
-        throw new IllegalArgumentException("Danh mục không còn tồn tại.");
     }
 
-    public void xoa(String id) {
-        if (timTheoMa(id) == null) throw new IllegalArgumentException("Danh mục không còn tồn tại.");
-        if (demSanPham(id) > 0) throw new IllegalArgumentException("Không thể xóa danh mục đang có sản phẩm, kể cả sản phẩm ngừng kinh doanh.");
-        for (int i = 0; i < duLieu.getDanhMuc().size(); i++) {
-            if (duLieu.getDanhMuc().get(i).getId().equals(id)) { duLieu.getDanhMuc().remove(i); return; }
+    public DanhMuc themDanhMuc(DanhMuc dm) {
+        if (dm.getMaDanhMuc() == null || dm.getMaDanhMuc().isBlank()) {
+            dm.setMaDanhMuc(phatSinhMaMoi());
+        }
+
+        String sql = "INSERT INTO DanhMuc (maDanhMuc, tenDanhMuc, moTa) VALUES (?, ?, ?)";
+        try (Connection conn = ConnectDB.openConnection();
+             PreparedStatement pst = conn.prepareStatement(sql)) {
+            pst.setString(1, dm.getMaDanhMuc());
+            pst.setString(2, dm.getTenDanhMuc());
+            pst.setString(3, dm.getMoTa());
+            pst.executeUpdate();
+            return dm;
+        } catch (SQLException e) {
+            if (e.getErrorCode() == 2601 || e.getErrorCode() == 2627) {
+                throw new RuntimeException("Tên danh mục hoặc mã danh mục đã tồn tại.", e);
+            }
+            throw new RuntimeException("Lỗi thêm danh mục: " + e.getMessage(), e);
+        }
+    }
+
+    public DanhMuc capNhatDanhMuc(DanhMuc dm) {
+        String sql = "UPDATE DanhMuc SET tenDanhMuc = ?, moTa = ? WHERE maDanhMuc = ?";
+        try (Connection conn = ConnectDB.openConnection();
+             PreparedStatement pst = conn.prepareStatement(sql)) {
+            pst.setString(1, dm.getTenDanhMuc());
+            pst.setString(2, dm.getMoTa());
+            pst.setString(3, dm.getMaDanhMuc());
+            pst.executeUpdate();
+            return dm;
+        } catch (SQLException e) {
+            if (e.getErrorCode() == 2601 || e.getErrorCode() == 2627) {
+                throw new RuntimeException("Tên danh mục đã tồn tại.", e);
+            }
+            throw new RuntimeException("Lỗi cập nhật danh mục: " + e.getMessage(), e);
+        }
+    }
+
+    public void xoa(String maDanhMuc) {
+        String sql = "DELETE FROM DanhMuc WHERE maDanhMuc = ?";
+        try (Connection conn = ConnectDB.openConnection();
+             PreparedStatement pst = conn.prepareStatement(sql)) {
+            pst.setString(1, maDanhMuc);
+            pst.executeUpdate();
+        } catch (SQLException e) {
+            throw new RuntimeException("Không thể xóa danh mục này do đang chứa sản phẩm!", e);
         }
     }
 }

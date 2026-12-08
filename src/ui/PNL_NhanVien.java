@@ -13,16 +13,21 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Image;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
+import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
@@ -46,6 +51,8 @@ import javax.swing.RowFilter;
 import javax.swing.SwingConstants;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.MatteBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
@@ -55,6 +62,7 @@ import javax.swing.table.TableRowSorter;
 
 import connect.ConnectDB;
 import dao.NhanVien_DAO;
+import dao.TaiKhoan_DAO;
 import entity.NhanVien;
 
 public class PNL_NhanVien extends JPanel implements ActionListener, MouseListener {
@@ -84,11 +92,17 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 
 	private TableRowSorter<TableModel> sorter;
 
-	private JButton btnAddNhanVien, btnUpdate, btnChooseImg;
+	private JButton btnAddNhanVien, btnUpdate, btnLamMoi, btnChooseImg;
 
 	private JLabel lblAvatarIcon;
+	private JLabel lblInfo;
 
 	private NhanVien_DAO nv_dao;
+	private final TaiKhoan_DAO tk_dao = new TaiKhoan_DAO();
+	private final Map<String, NhanVien> dsNVMap = new HashMap<>();
+
+	private static final String PH_SEARCH = "Tìm mã, tên, SĐT, email...";
+	private static final String PH_NAM_SINH = "Năm sinh";
 
 	class RoundedPanel extends JPanel {
 		private int cornerRadius;
@@ -121,7 +135,9 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 
 			setCustomIcon(lblView, "/icon/ic_xemchitiet.png", 14, 14);
 			setCustomIcon(lblEdit, "/icon/ic_chinhsua.png", 14, 14);
-			setCustomIcon(lblMore, "/icon/ic_tuychon.png", 14, 14);
+			lblMore.setText("...");
+			lblMore.setFont(new Font("Segoe UI", Font.BOLD, 13));
+			lblMore.setForeground(textDark);
 
 			add(lblView);
 			add(lblEdit);
@@ -141,21 +157,6 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 	}
 
 	public PNL_NhanVien() {
-
-//		try {
-//			ConnectDB.getInstance();
-//			System.out.println("Connected!!!!");
-//		} catch (SQLException e) {
-//			e.printStackTrace();
-//		}
-
-		ConnectDB.getInstance();
-		if (ConnectDB.getConnection() != null) {
-			System.out.println("Connected!!!!");
-		} else {
-			System.out.println("Kết nối database thất bại!");
-		}
-
 		nv_dao = new NhanVien_DAO();
 
 		setLayout(new BorderLayout());
@@ -208,8 +209,18 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		btnUpdate.setCursor(new Cursor(Cursor.HAND_CURSOR));
 		btnUpdate.setPreferredSize(new Dimension(95, 28));
 
+		btnLamMoi = new JButton("Làm mới");
+		btnLamMoi.setBackground(Color.WHITE);
+		btnLamMoi.setForeground(colorBlue);
+		btnLamMoi.setFont(new Font("Segoe UI", Font.BOLD, 10));
+		btnLamMoi.setBorder(BorderFactory.createLineBorder(colorBlue));
+		btnLamMoi.setFocusPainted(false);
+		btnLamMoi.setCursor(new Cursor(Cursor.HAND_CURSOR));
+		btnLamMoi.setPreferredSize(new Dimension(80, 28));
+
 		pnlFormActionBtns.add(btnAddNhanVien);
 		pnlFormActionBtns.add(btnUpdate);
+		pnlFormActionBtns.add(btnLamMoi);
 
 		pnlFormTop.add(lblFormTitle, BorderLayout.WEST);
 		pnlFormTop.add(pnlFormActionBtns, BorderLayout.EAST);
@@ -254,7 +265,7 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		gbc.gridx = 1;
 		gbc.weightx = 0.38;
 		pnlFieldsCenter.add(createDropdownGroup("Chức vụ",
-				new String[] { "Nhân viên bán hàng", "Kế toán", "Nhân viên kho", "Quản lý cửa hàng" }), gbc);
+				new String[] { "Quản lý", "Bán hàng", "Chăm sóc khách hàng" }), gbc);
 
 		gbc.gridy = 3;
 		gbc.gridx = 0;
@@ -262,8 +273,7 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		pnlFieldsCenter.add(createInputGroup("Ngày sinh", ""), gbc);
 		gbc.gridx = 1;
 		gbc.weightx = 0.38;
-		pnlFieldsCenter.add(
-				createDropdownGroup("Trạng thái", new String[] { "● Đang làm việc", "Tạm nghỉ", "Đã nghỉ việc" }), gbc);
+		pnlFieldsCenter.add(createDropdownGroup("Trạng thái", new String[] { "Đang làm việc", "Tạm nghỉ" }), gbc);
 
 		gbc.gridy = 4;
 		gbc.gridx = 0;
@@ -293,7 +303,7 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		JLabel lblSearchIcon = new JLabel();
 		setCustomIcon(lblSearchIcon, "/icon/ic_timkiem.png", 13, 13);
 
-		txtSearch = new JTextField(" Tìm mã, tên, SĐT, email...");
+		txtSearch = new JTextField(PH_SEARCH);
 		txtSearch.setForeground(textGray);
 		txtSearch.setFont(new Font("Segoe UI", Font.PLAIN, 11));
 		txtSearch.setBorder(null);
@@ -304,10 +314,10 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		pnlFilterControls.setOpaque(false);
 
 		cbFilterChucVu = new JComboBox<>(
-				new String[] { "Tất cả chức vụ", "Nhân viên bán hàng", "Kế toán", "Nhân viên kho" });
+				new String[] { "Tất cả chức vụ", "Quản lý", "Bán hàng", "Chăm sóc khách hàng" });
 		cbFilterChucVu.setFont(new Font("Segoe UI", Font.PLAIN, 11));
 		cbFilterChucVu.setBackground(Color.WHITE);
-		cbFilterChucVu.setPreferredSize(new Dimension(130, 30));
+		cbFilterChucVu.setPreferredSize(new Dimension(150, 30));
 
 		cbFilterTrangThai = new JComboBox<>(new String[] { "Tất cả trạng thái", "Đang làm việc", "Tạm nghỉ" });
 		cbFilterTrangThai.setFont(new Font("Segoe UI", Font.PLAIN, 11));
@@ -319,7 +329,7 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		cbFilterGioiTinh.setBackground(Color.WHITE);
 		cbFilterGioiTinh.setPreferredSize(new Dimension(115, 30));
 
-		txtFilterNamSinh = new JTextField(" Năm sinh");
+		txtFilterNamSinh = new JTextField(PH_NAM_SINH);
 		txtFilterNamSinh.setFont(new Font("Segoe UI", Font.PLAIN, 11));
 		txtFilterNamSinh.setForeground(textGray);
 		txtFilterNamSinh.setPreferredSize(new Dimension(95, 30));
@@ -395,6 +405,7 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		table.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 11));
 		table.getTableHeader().setPreferredSize(new Dimension(0, 30));
 		table.getTableHeader().setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(230, 230, 230)));
+		table.getTableHeader().setReorderingAllowed(false);
 
 		DefaultTableCellRenderer centerRenderer = new DefaultTableCellRenderer();
 		centerRenderer.setHorizontalAlignment(JLabel.CENTER);
@@ -423,36 +434,11 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		pnlPagination.setBackground(bgWhite);
 		pnlPagination.setBorder(new EmptyBorder(6, 0, 0, 0));
 
-		JLabel lblInfo = new JLabel("Hiển thị 1–5 trên 15 nhân viên");
+		lblInfo = new JLabel("Hiển thị 0 / 0 nhân viên");
 		lblInfo.setFont(new Font("Segoe UI", Font.PLAIN, 11));
 		lblInfo.setForeground(textGray);
 		pnlPagination.add(lblInfo, BorderLayout.WEST);
 
-		JPanel pnlPages = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 0));
-		pnlPages.setBackground(bgWhite);
-
-		String[] pages = { "<", "1", "2", "3", ">" };
-		for (String p : pages) {
-			JButton btnPage = new JButton(p);
-			btnPage.setFocusPainted(false);
-			btnPage.setPreferredSize(new Dimension(24, 24));
-			btnPage.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-			btnPage.setMargin(new Insets(0, 0, 0, 0));
-			btnPage.setCursor(new Cursor(Cursor.HAND_CURSOR));
-
-			if (p.equals("1")) {
-				btnPage.setBackground(colorBlue);
-				btnPage.setForeground(Color.WHITE);
-				btnPage.setBorderPainted(false);
-			} else {
-				btnPage.setBackground(bgWhite);
-				btnPage.setForeground(textDark);
-				btnPage.setBorder(BorderFactory.createLineBorder(new Color(210, 210, 210)));
-			}
-			pnlPages.add(btnPage);
-		}
-
-		pnlPagination.add(pnlPages, BorderLayout.EAST);
 		pnlTableContainer.add(pnlPagination, BorderLayout.SOUTH);
 
 		pnlMainContent.add(pnlTableContainer);
@@ -469,18 +455,46 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		 */
 
 		table.addMouseListener(this);
+
+		btnAddNhanVien.addActionListener(this);
+		btnUpdate.addActionListener(this);
+		btnLamMoi.addActionListener(this);
+		btnChooseImg.addActionListener(this);
+
 		cbFilterChucVu.addActionListener(this);
 		cbFilterTrangThai.addActionListener(this);
 		cbFilterGioiTinh.addActionListener(this);
-		btnAddNhanVien.addActionListener(this);
-		btnUpdate.addActionListener(this);
-		btnChooseImg.addActionListener(this);
 
-		// Khởi tạo bộ lọc
+		// Placeholder cho txtSearch và txtFilterNamSinh
+		ganPlaceholder(txtSearch, PH_SEARCH);
+		ganPlaceholder(txtFilterNamSinh, PH_NAM_SINH);
+
+		DocumentListener filterDocListener = new DocumentListener() {
+			@Override public void insertUpdate(DocumentEvent e) { filterTable(); }
+			@Override public void removeUpdate(DocumentEvent e) { filterTable(); }
+			@Override public void changedUpdate(DocumentEvent e) { filterTable(); }
+		};
+		txtSearch.getDocument().addDocumentListener(filterDocListener);
+		txtFilterNamSinh.getDocument().addDocumentListener(filterDocListener);
+
+		// Tìm kiếm khi nhấn Enter
+		txtSearch.addActionListener(e -> filterTable());
+
+		// Lọc khi nhập năm sinh rồi nhấn Enter
+		txtFilterNamSinh.addActionListener(e -> filterTable());
+
 		sorter = new TableRowSorter<>(table.getModel());
 		table.setRowSorter(sorter);
 
-		loadDataNhanVien();
+		// Tải dữ liệu SQL lên bảng khi mở giao diện (bọc try-catch tránh crash khi chưa bật DB)
+		try {
+			loadDataNhanVien();
+			txtMaNV.setEditable(false);
+			txtMaNV.setBackground(new Color(248, 250, 252));
+			txtMaNV.setText(nv_dao.phatSinhMaMoi());
+		} catch (Exception ex) {
+			ex.printStackTrace();
+		}
 
 	}
 
@@ -492,7 +506,7 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		lbl.setFont(new Font("Segoe UI", Font.PLAIN, 10));
 		lbl.setForeground(textDark);
 
-		JTextField txt = new JTextField(" " + placeholder);
+		JTextField txt = new JTextField(placeholder);
 
 		switch (labelText) {
 		case "Họ và tên":
@@ -656,26 +670,78 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 	}
 
 	private void filterTable() {
+		if (sorter == null)
+			return;
+
 		String chucVu = cbFilterChucVu.getSelectedItem().toString();
 		String trangThai = cbFilterTrangThai.getSelectedItem().toString();
 		String gioiTinh = cbFilterGioiTinh.getSelectedItem().toString();
+
+		String tuKhoa = txtSearch.getText().trim();
+		if (tuKhoa.equals(PH_SEARCH)) tuKhoa = "";
+		String namSinh = txtFilterNamSinh.getText().trim();
+		if (namSinh.equals(PH_NAM_SINH)) namSinh = "";
+
+		final String finalTuKhoa = tuKhoa;
+		final String finalNamSinh = namSinh;
+
 		sorter.setRowFilter(new RowFilter<TableModel, Integer>() {
 			@Override
 			public boolean include(Entry<? extends TableModel, ? extends Integer> entry) {
+
+				String maNV = entry.getStringValue(1);
+				String hoTen = entry.getStringValue(2);
 				String gt = entry.getStringValue(3);
+				String ngaySinh = entry.getStringValue(4);
+				String sdt = entry.getStringValue(5);
+				String email = entry.getStringValue(6);
 				String cv = entry.getStringValue(7);
-				// Loại bỏ HTML trong trạng thái
-				String tt = entry.getStringValue(8).replaceAll("<[^>]*>", "").replace("●", "").trim();
-				// Lọc chức vụ
+				String tt = entry.getStringValue(8);
+
 				boolean matchChucVu = chucVu.equals("Tất cả chức vụ") || cv.equals(chucVu);
-				// Lọc trạng thái
-				boolean matchTrangThai = trangThai.equals("Tất cả trạng thái") || tt.contains(trangThai);
-				// Lọc giới tính
+
+				boolean matchTrangThai = trangThai.equals("Tất cả trạng thái") || tt.equals(trangThai);
+
 				boolean matchGioiTinh = gioiTinh.equals("Giới tính: Tất cả") || gt.equals(gioiTinh);
-				return matchChucVu && matchTrangThai && matchGioiTinh;
+
+				boolean matchTuKhoa = finalTuKhoa.isEmpty() || maNV.toLowerCase().contains(finalTuKhoa.toLowerCase())
+						|| hoTen.toLowerCase().contains(finalTuKhoa.toLowerCase()) || sdt.contains(finalTuKhoa)
+						|| email.toLowerCase().contains(finalTuKhoa.toLowerCase());
+
+				boolean matchNamSinh = finalNamSinh.isEmpty() || ngaySinh.endsWith(finalNamSinh);
+
+				return matchChucVu && matchTrangThai && matchGioiTinh && matchTuKhoa && matchNamSinh;
 			}
 		});
-		loadDataNhanVien();
+		capNhatThongTinSoLuong();
+	}
+
+	private void ganPlaceholder(JTextField field, String placeholder) {
+		field.addFocusListener(new FocusAdapter() {
+			@Override
+			public void focusGained(FocusEvent e) {
+				if (field.getText().trim().equals(placeholder)) {
+					field.setText("");
+					field.setForeground(textDark);
+				}
+			}
+
+			@Override
+			public void focusLost(FocusEvent e) {
+				if (field.getText().trim().isEmpty()) {
+					field.setText(placeholder);
+					field.setForeground(textGray);
+				}
+			}
+		});
+	}
+
+	private void capNhatThongTinSoLuong() {
+		if (lblInfo != null && table != null) {
+			int hienThi = table.getRowCount();
+			int tong = table.getModel().getRowCount();
+			lblInfo.setText("Hiển thị " + hienThi + " / " + tong + " nhân viên");
+		}
 	}
 
 	/**
@@ -685,12 +751,19 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 	@Override
 	public void actionPerformed(ActionEvent e) {
 		Object o = e.getSource();
+
 		if (o == btnAddNhanVien) {
 			themNhanVien();
+
 		} else if (o == btnUpdate) {
 			capNhatNhanVien();
+
+		} else if (o == btnLamMoi) {
+			xoaTrangForm();
+
 		} else if (o == btnChooseImg) {
 			chonAnh();
+
 		} else {
 			filterTable();
 		}
@@ -698,23 +771,29 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 
 	// THÊM NHÂN VIÊN
 	private void themNhanVien() {
-		String maNV = txtMaNV.getText().trim();
+		if (table.getSelectedRow() != -1) {
+			JOptionPane.showMessageDialog(this,
+					"Bạn đang chọn một nhân viên có sẵn. Vui lòng bấm 'Làm mới' trước khi thêm nhân viên mới!",
+					"Thông báo", JOptionPane.WARNING_MESSAGE);
+			return;
+		}
+
+		String maNV = nv_dao.phatSinhMaMoi();
+		txtMaNV.setText(maNV);
 		String hoTen = txtHoTen.getText().trim();
 		String sdt = txtSDT.getText().trim();
 		String email = txtEmail.getText().trim();
 		String ngaySinh = txtNgaySinh.getText().trim();
 
 		if (maNV.isEmpty() || hoTen.isEmpty() || sdt.isEmpty() || email.isEmpty() || ngaySinh.isEmpty()) {
+
 			JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ thông tin!");
 			return;
 		}
-		DefaultTableModel model = (DefaultTableModel) table.getModel();
 
-		for (int i = 0; i < model.getRowCount(); i++) {
-			if (model.getValueAt(i, 1).toString().equalsIgnoreCase(maNV)) {
-				JOptionPane.showMessageDialog(this, "Mã nhân viên đã tồn tại!");
-				return;
-			}
+		if (nv_dao.kiemTraMaNV(maNV)) {
+			JOptionPane.showMessageDialog(this, "Mã nhân viên đã tồn tại!");
+			return;
 		}
 
 		try {
@@ -722,66 +801,40 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 
 			nv.setMaNV(maNV);
 			nv.setHoTen(hoTen);
+			nv.setGioiTinh(rbNam.isSelected());
 			nv.setSdt(sdt);
 			nv.setEmail(email);
-			nv.setNgaySinh(
-					java.time.LocalDate.parse(ngaySinh, java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")));
 
-			nv.setGioiTinh(rbNam.isSelected());
+			nv.setNgaySinh(LocalDate.parse(ngaySinh, DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+
+			nv.setDiachi(txtDiaChi.getText().trim());
 			nv.setChucVu(cbChucVu.getSelectedItem().toString());
 
-			String trangThai = cbTrangThai.getSelectedItem().toString().replace("● ", "");
-			nv.setTrangThai(trangThai);
+			String trangThai = cbTrangThai.getSelectedItem().toString();
+			nv.setTrangThai(trangThai.equals("Đang làm việc"));
 
-			// Các thông tin bổ sung
-			nv.setDiachi("");
-			nv.setGhiChu("");
-			nv.setAnhDaiDien("");
 			nv.setNgayVaoLam(new java.util.Date());
+			nv.setAnhDaiDien(duongDanAnh);
 
-			// Lưu xuống database
 			if (nv_dao.create(nv)) {
-				JOptionPane.showMessageDialog(this, "Thêm nhân viên thành công!");
+				tk_dao.taoTaiKhoanMacDinh(nv.getMaNV(), nv.getChucVu());
+				JOptionPane.showMessageDialog(this,
+						"Thêm nhân viên thành công!\nĐã tạo tài khoản đăng nhập mặc định:\n- Tên đăng nhập: "
+								+ nv.getMaNV() + "\n- Mật khẩu: 123456");
 
-				// Cập nhật lại bảng từ database
 				loadDataNhanVien();
-
 				xoaTrangForm();
 			} else {
 				JOptionPane.showMessageDialog(this, "Thêm nhân viên thất bại!");
 			}
 
-		} catch (java.time.format.DateTimeParseException e) {
-			JOptionPane.showMessageDialog(this, "Ngày sinh không hợp lệ! Vui lòng nhập theo định dạng dd/MM/yyyy.");
+		} catch (DateTimeParseException e) {
+			JOptionPane.showMessageDialog(this, "Ngày sinh không hợp lệ! Vui lòng nhập dd/MM/yyyy.");
+
+		} catch (IllegalArgumentException e) {
+			JOptionPane.showMessageDialog(this, e.getMessage());
 		}
 	}
-
-	// CẬP NHẬT
-
-//	private void capNhatNhanVien() {
-//
-//		int row = table.getSelectedRow();
-//
-//		if (row == -1) {
-//			JOptionPane.showMessageDialog(this, "Vui lòng chọn nhân viên cần cập nhật!");
-//			return;
-//		}
-//
-//		int modelRow = table.convertRowIndexToModel(row);
-//
-//		table.setValueAt(txtMaNV.getText().trim(), modelRow, 1);
-//		table.setValueAt(txtHoTen.getText().trim(), modelRow, 2);
-//		table.setValueAt(rbNam.isSelected() ? "Nam" : "Nữ", modelRow, 3);
-//		table.setValueAt(txtNgaySinh.getText().trim(), modelRow, 4);
-//		table.setValueAt(txtSDT.getText().trim(), modelRow, 5);
-//		table.setValueAt(txtEmail.getText().trim(), modelRow, 6);
-//		table.setValueAt(cbChucVu.getSelectedItem(), modelRow, 7);
-//		table.setValueAt(cbTrangThai.getSelectedItem(), modelRow, 8);
-//
-//		JOptionPane.showMessageDialog(this, "Cập nhật nhân viên thành công!");
-//	}
-
-	// CAP NHAT XUONG DATA
 
 	private void capNhatNhanVien() {
 		int row = table.getSelectedRow();
@@ -793,10 +846,8 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 
 		int modelRow = table.convertRowIndexToModel(row);
 
-		// Lấy mã nhân viên cũ
 		String maNVCu = table.getModel().getValueAt(modelRow, 1).toString();
 
-		// Lấy dữ liệu từ form
 		String maNV = txtMaNV.getText().trim();
 		String hoTen = txtHoTen.getText().trim();
 		String sdt = txtSDT.getText().trim();
@@ -804,38 +855,57 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		String ngaySinh = txtNgaySinh.getText().trim();
 
 		if (maNV.isEmpty() || hoTen.isEmpty() || sdt.isEmpty() || email.isEmpty() || ngaySinh.isEmpty()) {
+
 			JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ thông tin!");
+			return;
+		}
+
+		// Nếu đổi mã, kiểm tra mã mới có bị trùng không
+		if (!maNV.equalsIgnoreCase(maNVCu) && nv_dao.kiemTraMaNV(maNV)) {
+
+			JOptionPane.showMessageDialog(this, "Mã nhân viên đã tồn tại!");
 			return;
 		}
 
 		try {
 			NhanVien nv = new NhanVien();
+
 			nv.setMaNV(maNV);
 			nv.setHoTen(hoTen);
 			nv.setGioiTinh(rbNam.isSelected());
-			nv.setNgaySinh(LocalDate.parse(ngaySinh, DateTimeFormatter.ofPattern("dd/MM/yyyy")));
 			nv.setSdt(sdt);
 			nv.setEmail(email);
+
+			nv.setNgaySinh(LocalDate.parse(ngaySinh, DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+
+			nv.setDiachi(txtDiaChi.getText().trim());
 			nv.setChucVu(cbChucVu.getSelectedItem().toString());
 
 			String trangThai = cbTrangThai.getSelectedItem().toString();
-			nv.setTrangThai(trangThai.replace("● ", ""));
-			nv.setDiachi(txtDiaChi.getText().trim());
-			nv.setGhiChu(txtGhiChu.getText().trim());
+			nv.setTrangThai(trangThai.equals("Đang làm việc"));
+
 			nv.setAnhDaiDien(duongDanAnh);
-			ArrayList<NhanVien> nvCu = nv_dao.getNhanVienTheoMa(maNVCu);
+
+			// Giữ nguyên ngày vào làm ban đầu
 			ArrayList<NhanVien> dsNV = nv_dao.getNhanVienTheoMa(maNVCu);
-			if (dsNV != null && !dsNV.isEmpty()) {
+
+			if (!dsNV.isEmpty()) {
 				nv.setNgayVaoLam(dsNV.get(0).getNgayVaoLam());
 			}
-			boolean ketQua = nv_dao.update(nv);
+
+			boolean ketQua = nv_dao.update(nv, maNVCu);
+
 			if (ketQua) {
+				tk_dao.capNhatQuyenTheoChucVu(maNVCu, nv.getChucVu());
+				tk_dao.khoaHoacMoKhoa(maNVCu, nv.isTrangThai() ? "Hoạt động" : "Bị khóa");
 				JOptionPane.showMessageDialog(this, "Cập nhật nhân viên thành công!");
+
 				loadDataNhanVien();
 				xoaTrangForm();
 			} else {
 				JOptionPane.showMessageDialog(this, "Cập nhật nhân viên thất bại!");
 			}
+
 		} catch (DateTimeParseException e) {
 			JOptionPane.showMessageDialog(this, "Ngày sinh không hợp lệ! Vui lòng nhập dd/MM/yyyy.");
 
@@ -843,24 +913,23 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 			JOptionPane.showMessageDialog(this, e.getMessage());
 
 		} catch (Exception e) {
-			JOptionPane.showMessageDialog(this, "Lỗi cập nhật nhân viên: " + e.getMessage());
 			e.printStackTrace();
+			JOptionPane.showMessageDialog(this, "Lỗi cập nhật nhân viên: " + e.getMessage());
 		}
 	}
 
 	// CHỌN ẢNH
 
 	private void chonAnh() {
-
 		JFileChooser chooser = new JFileChooser();
 
 		chooser.setFileFilter(new FileNameExtensionFilter("Hình ảnh", "jpg", "jpeg", "png"));
 
 		if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
 
-			String path = chooser.getSelectedFile().getAbsolutePath();
+			duongDanAnh = chooser.getSelectedFile().getAbsolutePath();
 
-			ImageIcon icon = new ImageIcon(path);
+			ImageIcon icon = new ImageIcon(duongDanAnh);
 
 			Image img = icon.getImage().getScaledInstance(45, 45, Image.SCALE_SMOOTH);
 
@@ -872,17 +941,23 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 	// XÓA TRẮNG
 
 	private void xoaTrangForm() {
-
-		txtMaNV.setText("");
+		txtMaNV.setEditable(false);
+		txtMaNV.setText(nv_dao.phatSinhMaMoi());
 		txtHoTen.setText("");
 		txtSDT.setText("");
 		txtEmail.setText("");
 		txtNgaySinh.setText("");
+		txtDiaChi.setText("");
+
+		// Giữ lại nếu quyết định sử dụng trường ghi chú
+		txtGhiChu.setText("");
 
 		rbNam.setSelected(true);
 
 		cbChucVu.setSelectedIndex(0);
 		cbTrangThai.setSelectedIndex(0);
+
+		duongDanAnh = null;
 
 		lblAvatarIcon.setIcon(null);
 		lblAvatarIcon.setText("👤");
@@ -890,124 +965,150 @@ public class PNL_NhanVien extends JPanel implements ActionListener, MouseListene
 		table.clearSelection();
 	}
 
-	// LOAD DL
+// Đã sửa
 	private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
 	private void loadDataNhanVien() {
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
+
 		model.setRowCount(0);
+		dsNVMap.clear();
 
-		List<NhanVien> dsNV;
-		try {
-			dsNV = nv_dao.getalltblNhanVien();
-		} catch (Exception e) {
-			e.printStackTrace();
-			JOptionPane.showMessageDialog(this, "Không thể tải danh sách nhân viên!", "Lỗi", JOptionPane.ERROR_MESSAGE);
-			return;
-		}
-
-		if (dsNV == null || dsNV.isEmpty()) {
-			return;
-		}
+		ArrayList<NhanVien> dsNV = nv_dao.getalltblNhanVien();
 
 		int stt = 1;
+
 		for (NhanVien nv : dsNV) {
+			dsNVMap.put(nv.getMaNV(), nv);
 			model.addRow(toRow(stt++, nv));
 		}
+		capNhatThongTinSoLuong();
 	}
 
 	private Object[] toRow(int stt, NhanVien nv) {
+		String trangThai = nv.isTrangThai() ? "Đang làm việc" : "Tạm nghỉ";
+
 		return new Object[] { stt, nv.getMaNV(), nv.getHoTen(), nv.isGioiTinh() ? "Nam" : "Nữ",
 				nv.getNgaySinh() != null ? nv.getNgaySinh().format(DATE_FMT) : "", nv.getSdt(), nv.getEmail(),
-				nv.getChucVu(), nv.getGhiChu(), "" // cột thao tác (nút sửa/xóa...)
-		};
+				nv.getChucVu(), trangThai, "" };
 	}
 
 	@Override
 	public void mouseClicked(MouseEvent e) {
-		int row = table.getSelectedRow();
+		int row = table.rowAtPoint(e.getPoint());
+		int col = table.columnAtPoint(e.getPoint());
+
 		if (row == -1)
 			return;
 
-		txtMaNV.setText(table.getValueAt(row, 1).toString());
-		txtHoTen.setText(table.getValueAt(row, 2).toString());
-
-		String gioiTinh = table.getValueAt(row, 3).toString();
-
-		rbNam.setSelected(gioiTinh.equals("Nam"));
-		rbNu.setSelected(gioiTinh.equals("Nữ"));
-
-		txtNgaySinh.setText(table.getValueAt(row, 4).toString());
-		txtSDT.setText(table.getValueAt(row, 5).toString());
-		txtEmail.setText(table.getValueAt(row, 6).toString());
-
-		cbChucVu.setSelectedItem(table.getValueAt(row, 7));
-
-		String trangThai = table.getValueAt(row, 8).toString();
-
-		if (trangThai.contains("Đang làm việc")) {
-			cbTrangThai.setSelectedItem("● Đang làm việc");
-		} else if (trangThai.contains("Tạm nghỉ")) {
-			cbTrangThai.setSelectedItem("Tạm nghỉ");
-		} else {
-			cbTrangThai.setSelectedItem("Đã nghỉ việc");
+		// Nếu click vào cột Thao tác (cột 9) -> chia 3 vùng: Xem / Sửa / Tùy chọn
+		if (col == 9) {
+			Rectangle cellRect = table.getCellRect(row, col, false);
+			int clickX = e.getX() - cellRect.x;
+			int part = cellRect.width / 3;
+			if (clickX < part) {
+				xemChiTiet(row);
+			} else if (clickX < part * 2) {
+				hienThiThongTin(row);
+			} else {
+				hienThiTuyChon(row, e);
+			}
+			return;
 		}
 
+		hienThiThongTin(row);
 	}
 
 	private void xemChiTiet(int row) {
+		int modelRow = table.convertRowIndexToModel(row);
+		String maNV = table.getModel().getValueAt(modelRow, 1).toString();
+		NhanVien nv = dsNVMap.get(maNV);
+		String diaChi = (nv != null && nv.getDiachi() != null) ? nv.getDiachi() : "";
+		String ngayVaoLam = (nv != null && nv.getNgayVaoLam() != null)
+				? new SimpleDateFormat("dd/MM/yyyy").format(nv.getNgayVaoLam()) : "";
+
 		JOptionPane.showMessageDialog(this,
-				"Mã nhân viên: " + table.getValueAt(row, 1) + "\nHọ tên: " + table.getValueAt(row, 2) + "\nGiới tính: "
-						+ table.getValueAt(row, 3) + "\nNgày sinh: " + table.getValueAt(row, 4) + "\nSố điện thoại: "
-						+ table.getValueAt(row, 5) + "\nEmail: " + table.getValueAt(row, 6) + "\nChức vụ: "
-						+ table.getValueAt(row, 7));
+				"Mã nhân viên: " + table.getModel().getValueAt(modelRow, 1)
+						+ "\nHọ tên: " + table.getModel().getValueAt(modelRow, 2)
+						+ "\nGiới tính: " + table.getModel().getValueAt(modelRow, 3)
+						+ "\nNgày sinh: " + table.getModel().getValueAt(modelRow, 4)
+						+ "\nSố điện thoại: " + table.getModel().getValueAt(modelRow, 5)
+						+ "\nEmail: " + table.getModel().getValueAt(modelRow, 6)
+						+ "\nĐịa chỉ: " + diaChi
+						+ "\nChức vụ: " + table.getModel().getValueAt(modelRow, 7)
+						+ "\nNgày vào làm: " + ngayVaoLam
+						+ "\nTrạng thái: " + table.getModel().getValueAt(modelRow, 8),
+				"Thông tin nhân viên", JOptionPane.INFORMATION_MESSAGE);
 	}
 
 	private void hienThiThongTin(int row) {
+		int modelRow = table.convertRowIndexToModel(row);
+		String maNV = table.getModel().getValueAt(modelRow, 1).toString();
 
-		txtMaNV.setText(table.getValueAt(row, 1).toString());
-		txtHoTen.setText(table.getValueAt(row, 2).toString());
+		txtMaNV.setText(maNV);
+		txtMaNV.setEditable(false);
+		txtHoTen.setText(table.getModel().getValueAt(modelRow, 2).toString());
 
-		rbNam.setSelected(table.getValueAt(row, 3).equals("Nam"));
-		rbNu.setSelected(table.getValueAt(row, 3).equals("Nữ"));
+		String gioiTinh = table.getModel().getValueAt(modelRow, 3).toString();
+		rbNam.setSelected(gioiTinh.equals("Nam"));
+		rbNu.setSelected(gioiTinh.equals("Nữ"));
 
-		txtNgaySinh.setText(table.getValueAt(row, 4).toString());
-		txtSDT.setText(table.getValueAt(row, 5).toString());
-		txtEmail.setText(table.getValueAt(row, 6).toString());
+		txtNgaySinh.setText(table.getModel().getValueAt(modelRow, 4).toString());
+		txtSDT.setText(table.getModel().getValueAt(modelRow, 5).toString());
+		txtEmail.setText(table.getModel().getValueAt(modelRow, 6).toString());
 
-		cbChucVu.setSelectedItem(table.getValueAt(row, 7));
+		NhanVien nv = dsNVMap.get(maNV);
+		txtDiaChi.setText(nv != null && nv.getDiachi() != null ? nv.getDiachi() : "");
 
-		String trangThai = table.getValueAt(row, 8).toString();
+		cbChucVu.setSelectedItem(table.getModel().getValueAt(modelRow, 7).toString());
 
-		if (trangThai.contains("Đang làm việc")) {
-			cbTrangThai.setSelectedIndex(0);
-		} else if (trangThai.contains("Tạm nghỉ")) {
-			cbTrangThai.setSelectedIndex(1);
-		} else {
-			cbTrangThai.setSelectedIndex(2);
-		}
+		String trangThai = table.getModel().getValueAt(modelRow, 8).toString();
+		cbTrangThai.setSelectedItem(trangThai);
 	}
 
 	private void hienThiTuyChon(int row, MouseEvent e) {
-
 		JPopupMenu menu = new JPopupMenu();
 
-		JMenuItem itemXoa = new JMenuItem("Xóa nhân viên");
+		int modelRow = table.convertRowIndexToModel(row);
+		String maNV = table.getModel().getValueAt(modelRow, 1).toString();
 
-		itemXoa.addActionListener(ev -> {
-
-			int confirm = JOptionPane.showConfirmDialog(this, "Bạn có chắc muốn xóa nhân viên này?", "Xác nhận xóa",
+		JMenuItem itemResetPass = new JMenuItem("Đặt lại mật khẩu (123456)");
+		itemResetPass.addActionListener(ev -> {
+			int confirm = JOptionPane.showConfirmDialog(this,
+					"Đặt lại mật khẩu tài khoản [" + maNV + "] về mặc định '123456'?", "Xác nhận",
 					JOptionPane.YES_NO_OPTION);
-
 			if (confirm == JOptionPane.YES_OPTION) {
-				DefaultTableModel model = (DefaultTableModel) table.getModel();
-
-				model.removeRow(table.convertRowIndexToModel(row));
-
-				JOptionPane.showMessageDialog(this, "Xóa thành công!");
+				if (tk_dao.datLaiMatKhau(maNV, "123456")) {
+					JOptionPane.showMessageDialog(this, "Đã đặt lại mật khẩu cho " + maNV + " về '123456'!");
+				} else {
+					JOptionPane.showMessageDialog(this, "Đặt lại mật khẩu thất bại!");
+				}
 			}
 		});
 
+		JMenuItem itemXoa = new JMenuItem("Cho nghỉ việc & khóa tài khoản");
+
+		itemXoa.addActionListener(ev -> {
+			int confirm = JOptionPane.showConfirmDialog(this,
+					"Bạn có chắc muốn chuyển nhân viên [" + maNV + "] sang trạng thái nghỉ việc và khóa tài khoản?",
+					"Xác nhận", JOptionPane.YES_NO_OPTION);
+
+			if (confirm == JOptionPane.YES_OPTION) {
+				boolean ketQua = nv_dao.capNhatTrangThaiNghiViec(maNV);
+
+				if (ketQua) {
+					tk_dao.khoaHoacMoKhoa(maNV, "Bị khóa");
+					JOptionPane.showMessageDialog(this, "Đã cho nghỉ việc và khóa tài khoản " + maNV + "!");
+
+					loadDataNhanVien();
+					xoaTrangForm();
+				} else {
+					JOptionPane.showMessageDialog(this, "Cập nhật trạng thái thất bại!");
+				}
+			}
+		});
+
+		menu.add(itemResetPass);
 		menu.add(itemXoa);
 		menu.show(table, e.getX(), e.getY());
 	}

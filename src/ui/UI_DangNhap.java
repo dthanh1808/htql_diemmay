@@ -2,17 +2,22 @@ package ui;
 
 import java.awt.*;
 import java.awt.event.*;
+import java.net.URL;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
 
+import connect.PhienDangNhap;
+import dao.TaiKhoan_DAO;
+
 public class UI_DangNhap extends JFrame {
     private JTextField txtUser;
     private JPasswordField txtPass;
     private JButton btnLogin;
-//    private TaiKhoanDAO taiKhoanDAO;
+    private final TaiKhoan_DAO taiKhoanDAO = new TaiKhoan_DAO();
+    private Timer clockTimer;
 
     // Lớp Panel bo góc cho Form Đăng Nhập
     class RoundedPanel extends JPanel {
@@ -87,25 +92,35 @@ public class UI_DangNhap extends JFrame {
         setContentPane(mainPanel);
 
         // --- PHẦN BÊN TRÁI: ẢNH GIỚI THIỆU ---
-        // Giả lập bằng một JLabel chứa ảnh (Bạn cần thay "images/left_banner.jpg" bằng ảnh thực tế)
         JLabel lblLeftBanner = new JLabel();
         lblLeftBanner.setBounds(20, 20, 420, 520);
-         lblLeftBanner.setIcon(new ImageIcon(new ImageIcon("image/banner.jpg").getImage().getScaledInstance(420, 520, Image.SCALE_SMOOTH)));
         lblLeftBanner.setOpaque(true);
-//        lblLeftBanner.setBackground(Color.WHITE); // Thay tạm bằng nền trắng nếu chưa có ảnh
+        lblLeftBanner.setBackground(Color.WHITE);
+        URL bannerURL = getClass().getResource("/image/banner.jpg");
+        if (bannerURL != null) {
+            Image img = new ImageIcon(bannerURL).getImage().getScaledInstance(420, 520, Image.SCALE_SMOOTH);
+            lblLeftBanner.setIcon(new ImageIcon(img));
+        } else {
+            lblLeftBanner.setHorizontalAlignment(SwingConstants.CENTER);
+            lblLeftBanner.setText("ĐIỆN MÁY GIA THÀNH");
+            lblLeftBanner.setFont(new Font("Segoe UI", Font.BOLD, 22));
+            lblLeftBanner.setForeground(new Color(30, 40, 120));
+        }
         mainPanel.add(lblLeftBanner);
 
         // --- PHẦN BÊN PHẢI: THỜI GIAN & FORM ĐĂNG NHẬP ---
         
-        // 1. Hiển thị thời gian góc trên bên phải
+        // 1. Hiển thị thời gian thực góc trên bên phải
         JLabel lblTime = new JLabel();
-        lblTime.setBounds(650, 20, 250, 30);
+        lblTime.setBounds(620, 20, 290, 30);
+        lblTime.setHorizontalAlignment(SwingConstants.RIGHT);
         lblTime.setFont(new Font("Segoe UI", Font.PLAIN, 13));
         lblTime.setForeground(new Color(50, 50, 100));
         
-        // Cập nhật giờ (Giả lập, bạn có thể dùng Timer để chạy thật)
-        SimpleDateFormat sdf = new SimpleDateFormat("EEEE, dd/MM/yyyy | HH:mm");
+        SimpleDateFormat sdf = new SimpleDateFormat("EEEE, dd/MM/yyyy | HH:mm:ss");
         lblTime.setText(sdf.format(new Date()));
+        clockTimer = new Timer(1000, evt -> lblTime.setText(sdf.format(new Date())));
+        clockTimer.start();
         mainPanel.add(lblTime);
 
         // 2. Form đăng nhập chính
@@ -170,6 +185,14 @@ public class UI_DangNhap extends JFrame {
         lblForgot.setForeground(new Color(50, 80, 180));
         lblForgot.setBounds(250, 320, 110, 20);
         lblForgot.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        lblForgot.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                JOptionPane.showMessageDialog(UI_DangNhap.this,
+                        "Vui lòng liên hệ Quản lý cửa hàng để đặt lại mật khẩu tài khoản.",
+                        "Quên mật khẩu", JOptionPane.INFORMATION_MESSAGE);
+            }
+        });
         pnlForm.add(lblForgot);
 
         // Nút Đăng Nhập
@@ -177,24 +200,27 @@ public class UI_DangNhap extends JFrame {
         btnLogin.setBounds(40, 360, 320, 45);
         pnlForm.add(btnLogin);
 
-//        // Xử lý sự kiện
-//        btnLogin.addActionListener(this);
-//        txtPass.addActionListener(e -> btnLogin.doClick());
-        
-        btnLogin.addActionListener(e -> {
-            String user = txtUser.getText();
-            String pass = new String(txtPass.getPassword());
-          
-            if (user.equals("admin") && pass.equals("123456")) {
-                JOptionPane.showMessageDialog(this, "Đăng nhập thành công!");
-                this.dispose(); 
-                
-                // Mở trang chủ của hệ thống lên
-                new UI_TrangChu().setVisible(true); 
-            } else {
-                JOptionPane.showMessageDialog(this, "Sai tài khoản hoặc mật khẩu!", "Lỗi", JOptionPane.ERROR_MESSAGE);
-            }
-        });
+        ActionListener loginAction = e -> xuLyDangNhap();
+        btnLogin.addActionListener(loginAction);
+        txtUser.addActionListener(loginAction);
+        txtPass.addActionListener(loginAction);
+    }
+
+    private void xuLyDangNhap() {
+        String user = txtUser.getText().trim();
+        String pass = new String(txtPass.getPassword());
+
+        TaiKhoan_DAO.KetQuaDangNhap kq = taiKhoanDAO.dangNhap(user, pass);
+        if (kq.thanhCong()) {
+            PhienDangNhap.dangNhap(kq.taiKhoan());
+            if (clockTimer != null) clockTimer.stop();
+            this.dispose();
+            new UI_TrangChu().setVisible(true);
+        } else {
+            JOptionPane.showMessageDialog(this, kq.thongBaoLoi(), "Đăng nhập thất bại", JOptionPane.ERROR_MESSAGE);
+            txtPass.selectAll();
+            txtPass.requestFocus();
+        }
     }
 
     public static void main(String[] args) {
